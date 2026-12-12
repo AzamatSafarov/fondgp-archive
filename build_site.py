@@ -515,6 +515,14 @@ JS = r"""
     var lastFocus = null;
     function openLb(src, alt, caption){
       lastFocus = document.activeElement;
+      lbImg.style.width = '';
+      lbImg.onload = function(){
+        var maxW = window.innerWidth * 0.92, maxH = window.innerHeight * 0.84;
+        var w = lbImg.naturalWidth || 1, h = lbImg.naturalHeight || 1;
+        var sc = Math.min(maxW / w, maxH / h);
+        if (sc > 1) sc = Math.min(sc, w < 500 ? 2.6 : 1.35);
+        lbImg.style.width = Math.round(w * sc) + 'px';
+      };
       lbImg.src = src; lbImg.alt = alt || '';
       lbOpen.href = src;
       lbCap.textContent = caption || '';
@@ -526,8 +534,13 @@ JS = r"""
       document.body.style.overflow = '';
       if (lastFocus && lastFocus.focus) lastFocus.focus();
     }
+    [].slice.call(document.querySelectorAll('.article img')).forEach(function(im){
+      function mark(){ if (im.naturalWidth && im.naturalWidth < 80) { im.style.cursor = 'default'; im.dataset.nolb = '1'; } }
+      if (im.complete) mark(); else im.addEventListener('load', mark);
+    });
     document.addEventListener('click', function(e){
       var im = (e.target.closest ? e.target.closest('.article img') : null);
+      if (im && im.dataset.nolb) return;
       if (im) { e.preventDefault();
         var fig = im.closest('figure');
         var cap = fig && fig.querySelector('figcaption');
