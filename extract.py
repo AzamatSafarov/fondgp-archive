@@ -119,8 +119,20 @@ def detect_section(rec_cat, path):
     return 'other'
 
 
+def load_recovered():
+    import json as _j
+    here = os.path.dirname(os.path.abspath(__file__))
+    path = os.path.join(here, 'recovered_images.json')
+    if not os.path.exists(path):
+        return {}
+    data = _j.load(open(path, encoding='utf-8'))
+    return {u: os.path.join(here, 'recovered_img', v['file'])
+            for u, v in data.items() if v}
+
+
 def main():
     # ---------- image map ----------
+    recovered = load_recovered()
     imgdir = os.path.join(SRC, 'images')
     img_files = {}
     for f in os.listdir(imgdir) if os.path.isdir(imgdir) else []:
@@ -129,6 +141,7 @@ def main():
         img_files[key] = f
 
     def find_img(src):
+        src = src.split('?')[0]
         s = re.sub(r'^https?://[^/]+/', '', src).strip('/')
         key = s.replace('/', '_')
         if key in img_files:
@@ -240,12 +253,19 @@ def main():
         img_map = {}
         for im in body.find_all('img'):
             src = (im.get('src') or '').strip()
-            key = find_img(src) or find_img(urljoin(r['src_url'] + '/', src))
+            absolute = urljoin(r['src_url'] + '/', src) if src else ''
+            key = find_img(src) or find_img(absolute)
             if key:
                 img_map[re.sub(r'\s+', '', src)] = '/assets/img/' + img_files[key]
+                continue
+            rec = (recovered.get(src) or recovered.get(absolute)
+                   or recovered.get(absolute.replace('https://', 'http://')))
+            if rec:
+                img_map[re.sub(r'\s+', '', src)] = '/assets/img/' + os.path.basename(rec)
         clean, dropped_n, imgs = sanitize(body, r['src_url'] + '/', path_to_slug, img_map)
         r['html'] = clean
         r['imgs'] = imgs
+        r['recovered'] = {k[13:]: v for k, v in img_map.items() if k.startswith('__recovered__')}
         r['dropped_imgs'] = dropped_n
         total_dropped_imgs += dropped_n
         for i in imgs:

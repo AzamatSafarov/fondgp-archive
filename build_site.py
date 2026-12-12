@@ -218,9 +218,10 @@ background:var(--bg);position:sticky;top:0;z-index:5}
 font-size:11px;padding:4px 8px;cursor:pointer;font-family:var(--sans);line-height:1.2}
 .tool:hover{border-color:var(--accent2);color:var(--accent)}
 .wrap{max-width:820px;width:100%;margin:0 auto;padding:44px 32px 96px}
-.wrap.read{max-width:720px}
+.wrap.read{max-width:880px}
 .paper{background:var(--card);border:1px solid var(--border);border-radius:14px;
-padding:38px 44px 44px;box-shadow:0 3px 16px rgba(0,0,0,.04)}
+padding:40px 46px 46px;box-shadow:0 3px 16px rgba(0,0,0,.04)}
+@media (max-width:1100px){.wrap.read{padding-left:24px;padding-right:24px}}
 @media (max-width:900px){.paper{padding:22px 18px 28px;border-radius:10px}}
 /* landing */
 .hero h1{font-family:var(--serif);font-size:33px;line-height:1.15;font-weight:600;letter-spacing:-.01em}
@@ -717,8 +718,11 @@ def build():
     for d in docs:
         used_imgs.update(os.path.basename(i) for i in d['imgs'])
     copied = 0
+    rec_dir = os.path.join(HERE, 'recovered_img')
     for name in sorted(used_imgs):
         src = os.path.join(SRC_IMG, name)
+        if not os.path.exists(src):
+            src = os.path.join(rec_dir, name)
         if os.path.exists(src):
             shutil.copy2(src, os.path.join(PUB, 'assets', 'img', name))
             copied += 1
@@ -815,8 +819,9 @@ def build():
 <li><b>Полнота.</b> Это частичный архив. Отсутствующие тексты не выдуманы и не дописаны — их просто нет.</li>
 <li><b>Происхождение.</b> У каждого документа указан исходный адрес на fondgp.ru, ссылка на снимок
 Wayback Machine и дата снимка. Текст приведён в том виде, в каком он сохранился.</li>
-<li><b>Иллюстрации.</b> Сохранилось {stats['imgs']} изображений; часть иллюстраций в текстах утрачена
-вместе с файлами, которые Internet Archive не копировал.</li>
+<li><b>Иллюстрации.</b> В репозитории сохранилось 122 файла; ещё 124 иллюстрации, которые сайт
+отдавал, но архив не сохранил, вытащены из Wayback Machine для этой читалки — всего {stats['imgs']} изображений.
+Часть рисунков утрачена безвозвратно: файлы не копировались ни авторами архива, ни Internet Archive.</li>
 <li><b>Права.</b> Тексты принадлежат Фонду «Институт развития им. Г.П. Щедровицкого» и авторам.
 Реконструкция архива распространяется под лицензией CC BY-SA 4.0.</li>
 </ul>
