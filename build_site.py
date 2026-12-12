@@ -249,6 +249,12 @@ padding:16px 18px;text-decoration:none;color:var(--text);transition:border-color
 .index .grp-h{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);
 margin:26px 0 8px;padding-bottom:6px;border-bottom:1px solid var(--borderL)}
 .item{padding:11px 0;border-bottom:1px solid var(--borderL)}
+.item.with-av{display:flex;gap:12px;align-items:center}
+.mini{width:34px;height:34px;flex:0 0 34px;border-radius:50%;overflow:hidden;background:#EFEAE2;
+display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-size:13px;color:#8B6F47}
+.mini img{width:100%;height:100%;object-fit:cover;object-position:50% 20%;display:block;
+filter:grayscale(1) contrast(1.05);opacity:.92}
+.item.with-av .it-body{min-width:0}
 .item a{font-family:var(--serif);font-size:16.5px;color:var(--text);line-height:1.35}
 .item a:hover{color:var(--accent)}
 .item .meta{font-size:12px;color:var(--muted);margin-top:3px}
@@ -259,6 +265,12 @@ margin:26px 0 8px;padding-bottom:6px;border-bottom:1px solid var(--borderL)}
 .chip{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);
 border:1px solid var(--border);background:var(--card);border-radius:100px;padding:3px 9px}
 .chip.k{color:var(--accent);border-color:rgba(139,111,71,.35)}
+.doc-title-row{display:flex;gap:22px;align-items:flex-start}
+.avatar{width:104px;height:104px;flex:0 0 104px;border-radius:50%;overflow:hidden;background:#EFEAE2;
+display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.10),0 6px 16px rgba(0,0,0,.05)}
+.avatar img{width:100%;height:100%;object-fit:cover;object-position:50% 20%;display:block;border-radius:0;margin:0}
+.avatar span{font-family:var(--serif);font-size:34px;line-height:1;color:#8B6F47;letter-spacing:.02em}
+.doc-title-row h1{margin:0}
 .doc-head .auth{font-size:15px;color:var(--accent);margin-top:10px;font-style:italic}
 .doc-meta{margin:20px 0 28px;padding:12px 16px;background:#F4F1EC;border:1px solid var(--border);
 border-radius:6px;font-size:12px;color:var(--muted);line-height:1.7;overflow-wrap:anywhere}
@@ -334,6 +346,9 @@ border-radius:6px;padding:6px 11px;font-size:12px;color:var(--text2);text-decora
   .stats{grid-template-columns:repeat(2,1fr)}
   .cards{grid-template-columns:1fr}
   .doc-head h1{font-size:24px}
+  .doc-title-row{gap:14px}
+  .avatar{width:72px;height:72px;flex-basis:72px}
+  .avatar span{font-size:24px}
   .article{font-size:16.8px}
   .doc{padding:9px 8px 9px 20px;min-height:40px;display:flex;align-items:center;font-size:12.5px}
   .tool{padding:8px 10px;font-size:12px}
@@ -643,6 +658,8 @@ FOOT = """<div class="foot">
 
 def build():
     corpus = json.load(open(os.path.join(HERE, 'corpus.json'), encoding='utf-8'))
+    ppl_path = os.path.join(HERE, 'people.json')
+    PEOPLE = json.load(open(ppl_path, encoding='utf-8')) if os.path.exists(ppl_path) else {}
     docs = []
     skipped = []
     for d in corpus['docs']:
@@ -686,6 +703,11 @@ def build():
     for p in ('assets', 'r', 's', 'md'):
         os.makedirs(os.path.join(PUB, p), exist_ok=True)
     os.makedirs(os.path.join(PUB, 'assets', 'img'), exist_ok=True)
+    os.makedirs(os.path.join(PUB, 'assets', 'people'), exist_ok=True)
+    ppl_src = os.path.join(HERE, 'people_assets')
+    if os.path.isdir(ppl_src):
+        for f in os.listdir(ppl_src):
+            shutil.copy2(os.path.join(ppl_src, f), os.path.join(PUB, 'assets', 'people', f))
 
     open(os.path.join(PUB, 'assets', 'style.css'), 'w', encoding='utf-8').write(CSS)
     open(os.path.join(PUB, 'assets', 'app.js'), 'w', encoding='utf-8').write(JS)
@@ -827,8 +849,19 @@ Wayback Machine и дата снимка. Текст приведён в том 
             if d['year']:
                 meta.append(f'<span class="yr">{d["year"]}</span>')
             meta.append(f"{fmt(d['chars'])} зн.")
-            items_html += (f'<div class="item"><a href="/r/{d["slug"]}.html">{ESC(d["title"])}</a>'
-                           f'<div class="meta">{" · ".join(meta)}</div></div>')
+            link = (f'<a href="/r/{d["slug"]}.html">{ESC(d["title"])}</a>'
+                    f'<div class="meta">{" · ".join(meta)}</div>')
+            if s['key'] == 'personalia':
+                person = PEOPLE.get(d['title'])
+                if person:
+                    av = f'<div class="mini"><img src="{person["img"]}" alt="" width="480" height="480"></div>'
+                else:
+                    parts = d['title'].split()
+                    ini = (parts[0][:1] + (parts[1][:1] if len(parts) > 1 else '')).upper()
+                    av = f'<div class="mini" aria-hidden="true">{ESC(ini)}</div>'
+                items_html += f'<div class="item with-av">{av}<div class="it-body">{link}</div></div>'
+            else:
+                items_html += f'<div class="item">{link}</div>'
         page = head(f"{s['name']} — Фонд Г.П. Щедровицкого",
                     f'<a href="/">Фонд Г.П. Щедровицкого</a> · <span>{ESC(s["name"])}</span>') + f"""
 <div class="wrap">
@@ -878,6 +911,20 @@ Wayback Machine и дата снимка. Текст приведён в том 
         chips += f'<span class="chip">{ESC(sec["name"])}</span>'
         if d['group'] and d['section'] == 'chteniya':
             chips += f'<span class="chip">{d["group"]} Чтения</span>'
+        avatar = ''
+        person = PEOPLE.get(d['title']) if d['section'] == 'personalia' else None
+        if d['section'] == 'personalia':
+            parts = d['title'].split()
+            ini = (parts[0][:1] + (parts[1][:1] if len(parts) > 1 else '')).upper()
+            if person:
+                avatar = (f'<div class="avatar"><img src="{person["img"]}" alt="{ESC(d["title"])}" '
+                          f'width="480" height="480"></div>')
+                credit = (f'<b>Фотография:</b> {ESC(person["credit"])} · '
+                          f'<a href="{ESC(person["page"])}" target="_blank" rel="noopener">'
+                          f'{ESC(person["license"])}, Wikimedia Commons</a>')
+                meta_rows.append(credit)
+            else:
+                avatar = f'<div class="avatar" aria-hidden="true"><span>{ESC(ini)}</span></div>'
         nav = ''
         if prv or nxt:
             nav = '<div class="docnav">'
@@ -891,8 +938,10 @@ Wayback Machine и дата снимка. Текст приведён в том 
 <div class="paper">
 <div class="doc-head">
 <div class="chips">{chips}</div>
+<div class="doc-title-row">{avatar}<div class="doc-title-text">
 <h1>{ESC(d['title'])}</h1>
 {f'<div class="auth">{ESC(d["author"])}</div>' if d['author'] else ''}
+</div></div>
 </div>
 <div class="doc-meta">{'<br>'.join(meta_rows)}</div>
 <div class="article">
