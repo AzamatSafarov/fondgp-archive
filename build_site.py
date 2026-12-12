@@ -432,6 +432,9 @@ JS = r"""
 """
 
 
+NOSCRIPT = ''.join(f'<a class="doc" href="/s/{s["key"]}.html">{s["name"]}</a>' for s in SECTIONS)
+
+
 def head(title, crumb_html, extra='', doc_slug=''):
     return f"""<!DOCTYPE html>
 <html lang="ru">
@@ -453,7 +456,7 @@ def head(title, crumb_html, extra='', doc_slug=''):
   <form class="sb-search" id="sbSearch" action="/search.html" method="get">
     <input id="q" name="q" type="search" placeholder="Поиск по текстам…" autocomplete="off" aria-label="Поиск по текстам">
   </form>
-  <nav class="sb-nav" id="sbNav"></nav>
+  <nav class="sb-nav" id="sbNav"><noscript><div class="sec-body">{NOSCRIPT}<a class="doc" href="/about.html">Об архиве</a></div></noscript></nav>
 </aside>
 <div class="scrim" id="scrim"></div>
 <div class="main">
