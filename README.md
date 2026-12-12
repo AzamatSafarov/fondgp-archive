@@ -1,5 +1,7 @@
 # Фонд Г.П. Щедровицкого — читалка архива fondgp.ru
 
+**Живые адреса:** https://fondgp-archive.vercel.app · https://azamatsafarov.github.io/fondgp-archive/
+
 Статический сайт-читалка поверх реконструкции сайта Фонда развития методологических
 исследований (`fondgp.ru`, 1999–2019), восстановленного из Wayback Machine:
 [soviet-methodology/fondGP](https://github.com/soviet-methodology/fondGP).
@@ -34,6 +36,13 @@ python build_site.py  # corpus.json -> public/ (страницы, поиск, Ma
 `build_site.py` отбрасывает страницы-каталоги (высокая доля текста внутри ссылок),
 раскладывает документы по разделам, генерирует страницы разделов, читалку,
 поисковый индекс и Markdown-копии.
+
+## Деплой
+
+- **Vercel:** `vercel deploy --prod --yes` (проект `fondgp-archive`, `outputDirectory: public`).
+- **GitHub Pages:** автоматически из `.github/workflows/pages.yml` при пуше в `main` — публикуется каталог `public/`.
+  Сайт работает и в корне (Vercel), и в подкаталоге (Pages `/fondgp-archive/`): все ссылки относительные,
+  `<body data-base>` задаёт префикс для JS.
 
 ## Провенанс
 

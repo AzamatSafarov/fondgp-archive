@@ -1,6 +1,5 @@
 corpus.json
 __pycache__/
 .vercel/
-
-.vercel
-.env*
+.env.local
+build.log
