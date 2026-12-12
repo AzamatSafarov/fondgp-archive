@@ -1,6 +1,7 @@
 
 (function(){
   var D = window.FONDDATA || {sections:[],docs:[]};
+  var B = document.body.dataset.base || '';   // '', '..' — works on Vercel root and GitHub Pages subpath
   var sb = document.getElementById('sbNav');
   var here = document.body.dataset.doc || '';
   var openKey = 'fondgp-open';
@@ -12,7 +13,7 @@
   var curSec = '';
   (function(){
     var path = location.pathname;
-    if (path.indexOf('/s/') === 0) curSec = path.slice(3).replace(/\.html$/, '');
+    if (path.indexOf('/s/') >= 0 || path.indexOf('s/') === 0) curSec = path.split('/s/').pop().replace(/\.html$/, '');
     else if (here) {
       var me = D.docs.filter(function(d){ return d.slug === here; })[0];
       if (me) curSec = me.section;
@@ -34,7 +35,7 @@
           g = d.group;
           out += '<div class="grp">'+esc(groupLabel(sec.key, g))+'</div>';
         }
-        out += '<a class="doc'+(d.slug===here?' on':'')+'" href="/r/'+d.slug+'.html" data-s="'+
+        out += '<a class="doc'+(d.slug===here?' on':'')+'" href="'+B+'r/'+d.slug+'.html" data-s="'+
           esc((d.title+' '+(d.author||'')).toLowerCase())+'">'+
           (d.year?'<span class="yr">'+d.year+'</span>':'')+esc(d.title)+'</a>';
       });
@@ -82,7 +83,7 @@
       if (loading) return;
       loading = true;
       var s = document.createElement('script');
-      s.src = '/assets/search.js';
+      s.src = B + 'assets/search.js';
       s.onload = function(){ idx = window.FONDSEARCH || []; cb(); };
       s.onerror = function(){ idx = []; cb(); };
       document.head.appendChild(s);
@@ -99,7 +100,7 @@
     function run(){
       var term = q.value.trim().toLowerCase();
       var box = document.getElementById('results');
-      if (!box) { if (term) location.href = '/search.html?q=' + encodeURIComponent(q.value); return; }
+      if (!box) { if (term) location.href = B + 'search.html?q=' + encodeURIComponent(q.value); return; }
       if (!term) { box.innerHTML = ''; return; }
       loadIndex(function(){
         var hits = [];
@@ -120,7 +121,7 @@
         hits.forEach(function(h){
           var d = h.d;
           var secName = (D.sections.filter(function(s){return s.key===d.s;})[0]||{}).name || '';
-          out += '<div class="item"><a href="/r/'+d.slug+'.html">'+esc(d.t)+'</a>'+
+          out += '<div class="item"><a href="'+B+'r/'+d.slug+'.html">'+esc(d.t)+'</a>'+
             '<div class="meta">'+(d.a?esc(d.a)+' · ':'')+esc(secName)+(d.y?' · '+d.y:'')+'</div>'+
             (d.x && h.s<=20 ? '<div class="meta">'+snippet(d.x, term)+'</div>' : '')+'</div>';
         });

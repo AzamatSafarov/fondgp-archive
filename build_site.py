@@ -151,6 +151,13 @@ def wrap_figures(html):
     return str(soup), n
 
 
+
+def localize(page, base=''):
+    """Turn root-absolute href/src into relative ones so the site works under a subpath (GitHub Pages)."""
+    prefix = base or './'
+    return re.sub(r'(href|src)="/(?!/)', lambda m: m.group(1) + '="' + prefix, page)
+
+
 ESC = lambda s: H.escape(s, quote=True)
 
 
@@ -370,6 +377,7 @@ border-radius:6px;padding:6px 11px;font-size:12px;color:var(--text2);text-decora
 JS = r"""
 (function(){
   var D = window.FONDDATA || {sections:[],docs:[]};
+  var B = document.body.dataset.base || '';   // '', '..' — works on Vercel root and GitHub Pages subpath
   var sb = document.getElementById('sbNav');
   var here = document.body.dataset.doc || '';
   var openKey = 'fondgp-open';
@@ -381,7 +389,7 @@ JS = r"""
   var curSec = '';
   (function(){
     var path = location.pathname;
-    if (path.indexOf('/s/') === 0) curSec = path.slice(3).replace(/\.html$/, '');
+    if (path.indexOf('/s/') >= 0 || path.indexOf('s/') === 0) curSec = path.split('/s/').pop().replace(/\.html$/, '');
     else if (here) {
       var me = D.docs.filter(function(d){ return d.slug === here; })[0];
       if (me) curSec = me.section;
@@ -403,7 +411,7 @@ JS = r"""
           g = d.group;
           out += '<div class="grp">'+esc(groupLabel(sec.key, g))+'</div>';
         }
-        out += '<a class="doc'+(d.slug===here?' on':'')+'" href="/r/'+d.slug+'.html" data-s="'+
+        out += '<a class="doc'+(d.slug===here?' on':'')+'" href="'+B+'r/'+d.slug+'.html" data-s="'+
           esc((d.title+' '+(d.author||'')).toLowerCase())+'">'+
           (d.year?'<span class="yr">'+d.year+'</span>':'')+esc(d.title)+'</a>';
       });
@@ -451,7 +459,7 @@ JS = r"""
       if (loading) return;
       loading = true;
       var s = document.createElement('script');
-      s.src = '/assets/search.js';
+      s.src = B + 'assets/search.js';
       s.onload = function(){ idx = window.FONDSEARCH || []; cb(); };
       s.onerror = function(){ idx = []; cb(); };
       document.head.appendChild(s);
@@ -468,7 +476,7 @@ JS = r"""
     function run(){
       var term = q.value.trim().toLowerCase();
       var box = document.getElementById('results');
-      if (!box) { if (term) location.href = '/search.html?q=' + encodeURIComponent(q.value); return; }
+      if (!box) { if (term) location.href = B + 'search.html?q=' + encodeURIComponent(q.value); return; }
       if (!term) { box.innerHTML = ''; return; }
       loadIndex(function(){
         var hits = [];
@@ -489,7 +497,7 @@ JS = r"""
         hits.forEach(function(h){
           var d = h.d;
           var secName = (D.sections.filter(function(s){return s.key===d.s;})[0]||{}).name || '';
-          out += '<div class="item"><a href="/r/'+d.slug+'.html">'+esc(d.t)+'</a>'+
+          out += '<div class="item"><a href="'+B+'r/'+d.slug+'.html">'+esc(d.t)+'</a>'+
             '<div class="meta">'+(d.a?esc(d.a)+' · ':'')+esc(secName)+(d.y?' · '+d.y:'')+'</div>'+
             (d.x && h.s<=20 ? '<div class="meta">'+snippet(d.x, term)+'</div>' : '')+'</div>';
         });
@@ -593,7 +601,7 @@ JS = r"""
 NOSCRIPT = ''.join(f'<a class="doc" href="/s/{s["key"]}.html">{s["name"]}</a>' for s in SECTIONS)
 
 
-def head(title, crumb_html, extra='', doc_slug='', orig_url=''):
+def head(title, crumb_html, extra='', doc_slug='', orig_url='', base=''):
     return f"""<!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -604,7 +612,7 @@ def head(title, crumb_html, extra='', doc_slug='', orig_url=''):
 <link rel="stylesheet" href="/assets/style.css">
 {extra}
 </head>
-<body data-doc="{doc_slug}">
+<body data-doc="{doc_slug}" data-base="{base}">
 <div class="app">
 <aside class="sidebar" id="sidebar">
   <div class="sb-head">
@@ -792,7 +800,7 @@ def build():
 {FOOT}
 </div>
 """ + tail()
-    open(os.path.join(PUB, 'index.html'), 'w', encoding='utf-8').write(landing)
+    open(os.path.join(PUB, 'index.html'), 'w', encoding='utf-8').write(localize(landing, ''))
 
     # ---- about ----
     about = head('Об архиве — Фонд Г.П. Щедровицкого',
@@ -833,7 +841,7 @@ Wayback Machine и дата снимка. Текст приведён в том 
 {FOOT}
 </div>
 """ + tail()
-    open(os.path.join(PUB, 'about.html'), 'w', encoding='utf-8').write(about)
+    open(os.path.join(PUB, 'about.html'), 'w', encoding='utf-8').write(localize(about, ''))
 
     # ---- section pages ----
     for s in SECTIONS:
@@ -868,14 +876,14 @@ Wayback Machine и дата снимка. Текст приведён в том 
             else:
                 items_html += f'<div class="item">{link}</div>'
         page = head(f"{s['name']} — Фонд Г.П. Щедровицкого",
-                    f'<a href="/">Фонд Г.П. Щедровицкого</a> · <span>{ESC(s["name"])}</span>') + f"""
+                    f'<a href="/">Фонд Г.П. Щедровицкого</a> · <span>{ESC(s["name"])}</span>', base='..') + f"""
 <div class="wrap">
 <div class="page-head"><h1>{ESC(s['name'])}</h1><p>{ESC(s['note'])} Всего {len(ds)} документов.</p></div>
 <div class="index">{items_html}</div>
 {FOOT}
 </div>
 """ + tail()
-        open(os.path.join(PUB, 's', f"{s['key']}.html"), 'w', encoding='utf-8').write(page)
+        open(os.path.join(PUB, 's', f"{s['key']}.html"), 'w', encoding='utf-8').write(localize(page, '../'))
 
     # ---- search page ----
     sp = head('Поиск — Фонд Г.П. Щедровицкого',
@@ -886,7 +894,7 @@ Wayback Machine и дата снимка. Текст приведён в том 
 {FOOT}
 </div>
 """ + tail()
-    open(os.path.join(PUB, 'search.html'), 'w', encoding='utf-8').write(sp)
+    open(os.path.join(PUB, 'search.html'), 'w', encoding='utf-8').write(localize(sp, ''))
 
     # ---- document pages ----
     for i, d in enumerate(docs):
@@ -938,7 +946,7 @@ Wayback Machine и дата снимка. Текст приведён в том 
             nav += (f'<a class="btn" href="/r/{nxt["slug"]}.html" style="margin-left:auto;text-align:right">{ESC(nxt["title"][:60])} →</a>'
                     if nxt else '<span></span>')
             nav += '</div>'
-        page = head(d['title'], crumb, doc_slug=d['slug'], orig_url=d['wayback'] or d['src_url']) + f"""
+        page = head(d['title'], crumb, doc_slug=d['slug'], orig_url=d['wayback'] or d['src_url'], base='..') + f"""
 <div class="wrap read">
 <div class="paper">
 <div class="doc-head">
@@ -963,7 +971,7 @@ Wayback Machine и дата снимка. Текст приведён в том 
 {FOOT}
 </div>
 """ + tail()
-        open(os.path.join(PUB, 'r', f"{d['slug']}.html"), 'w', encoding='utf-8').write(page)
+        open(os.path.join(PUB, 'r', f"{d['slug']}.html"), 'w', encoding='utf-8').write(localize(page, '../'))
         open(os.path.join(PUB, 'md', f"{d['slug']}.md"), 'w', encoding='utf-8').write(d['md'])
 
     # ---- 404 ----
@@ -977,7 +985,7 @@ Wayback Machine и дата снимка. Текст приведён в том 
 <a class="btn" href="/search.html" style="margin-left:8px">Поиск по архиву</a></p>
 </div>
 """ + tail()
-    open(os.path.join(PUB, '404.html'), 'w', encoding='utf-8').write(nf)
+    open(os.path.join(PUB, '404.html'), 'w', encoding='utf-8').write(localize(nf, ''))
 
     # ---- vercel config ----
     open(os.path.join(HERE, 'vercel.json'), 'w', encoding='utf-8').write(json.dumps({
