@@ -1,0 +1,6 @@
+corpus.json
+__pycache__/
+.vercel/
+
+.vercel
+.env*

@@ -1,0 +1,779 @@
+# -*- coding: utf-8 -*-
+"""Build the static fondGP reading site from corpus.json."""
+import os, re, json, shutil, html as H
+from collections import defaultdict
+from bs4 import BeautifulSoup
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PUB = os.path.join(HERE, 'public')
+SRC_IMG = r"C:\Users\akuta\fondgp-src\images"
+
+SECTIONS = [
+    dict(key='biblio', name='Публикации Г.П. Щедровицкого',
+         note='Статьи и книги основателя Московского методологического кружка — полные тексты и библиография.',
+         color='#8B6F47'),
+    dict(key='int', name='Статьи на иностранных языках',
+         note='Англоязычные работы Г.П. Щедровицкого, В.Я. Дубровского и А.А. Пископпеля.',
+         color='#4DB6AC'),
+    dict(key='chteniya', name='Чтения памяти Г.П. Щедровицкого',
+         note='Доклады, тезисы и стенограммы ежегодных Чтений (1989–2015).',
+         color='#E57373'),
+    dict(key='mmk', name='Тексты участников ММК',
+         note='Работы участников Кружка и материалы о его истории.',
+         color='#9575CD'),
+    dict(key='seminars', name='Семинары Фонда',
+         note='Программы, доклады и протоколы методологических семинаров.',
+         color='#D4A017'),
+    dict(key='personalia', name='Персоналии ММК',
+         note='Биографии участников Московского методологического кружка 1950–1990-х годов.',
+         color='#81C784'),
+    dict(key='books', name='Книги Фонда',
+         note='Издания Фонда и Института развития им. Г.П. Щедровицкого.',
+         color='#B8946A'),
+    dict(key='news', name='Новости и объявления',
+         note='Хроника жизни Фонда: анонсы, события, объявления.',
+         color='#8FA3B8'),
+]
+SMAP = {s['key']: s for s in SECTIONS}
+
+DROP_TITLES = {'ссылки', 'как купить', 'где купить', 'контакты', 'семинары фонда', 'персоналии', 'о чтениях памяти гп',
+               'методологический форум', 'архив нового на сайте', 'обновления в разделе «семинары».'}
+
+ROMAN = {'i': 1, 'v': 5, 'x': 10, 'l': 50, 'c': 100}
+
+
+def roman_val(s):
+    s = s.lower()
+    if not s or any(ch not in ROMAN for ch in s):
+        return None
+    total = 0
+    for i, ch in enumerate(s):
+        v = ROMAN[ch]
+        if i + 1 < len(s) and ROMAN[s[i + 1]] > v:
+            total -= v
+        else:
+            total += v
+    return total
+
+
+def link_ratio(doc):
+    s = BeautifulSoup(doc['html'], 'lxml')
+    total = len(s.get_text(' ', strip=True))
+    link = sum(len(a.get_text(' ', strip=True)) for a in s.find_all('a'))
+    return link / max(total, 1)
+
+
+def prep(doc):
+    """Assign group, year, display title."""
+    t = doc['title'].strip()
+    doc['year'] = ''
+    m = re.search(r'\b(19[5-9]\d|20[0-2]\d)\b', t)
+    if m:
+        doc['year'] = m.group(1)
+    group = ''
+    sec = doc['section']
+    if sec == 'chteniya':
+        parts = doc['path'].split('/')
+        rv = None
+        for p in parts[2:]:
+            rv = roman_val(p)
+            if rv:
+                break
+        if rv:
+            group = f"{rv}"
+    elif sec == 'personalia':
+        m = re.search(r'/(19[5-9]0)(/|$)', doc['path'])
+        if m:
+            group = m.group(1)
+    doc['group'] = group
+    if doc['author']:
+        doc['author'] = re.sub(r'\s+', ' ', doc['author']).strip()
+    return doc
+
+
+def sort_key(doc):
+    sec = doc['section']
+    if sec == 'chteniya':
+        return (f"{int(doc['group']):03d}" if doc['group'] else '999', doc['title'].lower())
+    if sec == 'personalia':
+        return (doc['group'] or '9999', doc['title'].lower())
+    return ('0', doc['title'].lower())
+
+
+def img_dims(path):
+    """Width/height for GIF/PNG/JPEG from header bytes (no PIL)."""
+    try:
+        b = open(path, 'rb').read(32)
+    except OSError:
+        return None
+    if b[:6] in (b'GIF87a', b'GIF89a'):
+        return int.from_bytes(b[6:8], 'little'), int.from_bytes(b[8:10], 'little')
+    if b[:8] == b'\x89PNG\r\n\x1a\n':
+        return int.from_bytes(b[16:20], 'big'), int.from_bytes(b[20:24], 'big')
+    if b[:2] == b'\xff\xd8':
+        return None
+    return None
+
+
+def strip_spacers(html):
+    soup = BeautifulSoup(html, 'lxml')
+    removed = 0
+    for im in soup.find_all('img'):
+        src = (im.get('src') or '').lstrip('/')
+        d = img_dims(os.path.join(SRC_IMG, os.path.basename(src)))
+        if d and (d[0] <= 2 or d[1] <= 2):
+            im.decompose()
+            removed += 1
+    return str(soup), removed
+
+
+ESC = lambda s: H.escape(s, quote=True)
+
+
+def fmt(n):
+    return f"{n:,}".replace(',', ' ')
+
+
+CSS = r"""
+:root{--bg:#F9F8F6;--sidebar:#F0EDE9;--hover:#E8E4DF;--card:#FFFFFF;--text:#1A1A1A;--text2:#333;
+--muted:#777;--faint:#AAA;--border:#E0DCD7;--borderL:#EDEAE5;--accent:#8B6F47;--accent2:#B8946A;
+--radius:8px;--sb:340px;--serif:Georgia,"Times New Roman",serif;
+--sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+--mono:"SF Mono",Monaco,"Cascadia Code",monospace;}
+*{margin:0;padding:0;box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{font-family:var(--sans);background:var(--bg);color:var(--text);line-height:1.62;font-size:16px}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+.app{display:flex;min-height:100vh}
+/* ---------- sidebar ---------- */
+.sidebar{width:var(--sb);min-width:var(--sb);background:var(--sidebar);border-right:1px solid var(--border);
+height:100vh;position:sticky;top:0;display:flex;flex-direction:column;flex-shrink:0}
+.sb-head{padding:20px 18px 14px;border-bottom:1px solid var(--borderL)}
+.brand{display:flex;align-items:baseline;gap:8px;text-decoration:none;color:var(--text)}
+.brand .mark{font-family:var(--serif);font-size:22px;color:var(--accent);line-height:1}
+.brand h1{font-family:var(--serif);font-size:17px;font-weight:600;letter-spacing:.01em}
+.brand:hover{text-decoration:none}
+.sb-sub{font-size:11.5px;color:var(--muted);margin-top:5px;letter-spacing:.02em}
+.sb-search{padding:12px 18px 10px}
+.sb-search input{width:100%;padding:8px 11px;border:1px solid var(--border);border-radius:var(--radius);
+background:var(--card);font-family:var(--sans);font-size:13px;color:var(--text)}
+.sb-search input:focus{outline:none;border-color:var(--accent2);box-shadow:0 0 0 3px rgba(139,111,71,.09)}
+.sb-nav{overflow-y:auto;flex:1;padding:6px 10px 24px}
+.sb-nav::-webkit-scrollbar{width:6px}
+.sb-nav::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+.sec{margin-bottom:2px}
+.sec>summary{display:flex;align-items:center;gap:7px;cursor:pointer;padding:7px 8px;border-radius:6px;
+font-size:12.5px;font-weight:600;letter-spacing:.02em;list-style:none;color:var(--text)}
+.sec>summary::-webkit-details-marker{display:none}
+.sec>summary:hover{background:var(--hover)}
+.sec>summary .dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.sec>summary .cnt{margin-left:auto;font-weight:400;font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums}
+.sec>summary .arw{font-size:9px;color:var(--accent2);transition:transform .18s;width:9px}
+.sec[open]>summary .arw{transform:rotate(90deg)}
+.sec-body{padding:2px 0 6px}
+.grp{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);
+padding:8px 8px 3px 22px}
+.doc{display:block;padding:4px 8px 4px 24px;font-size:12px;color:var(--text2);border-radius:4px;
+line-height:1.4;text-decoration:none;overflow-wrap:anywhere}
+.doc:hover{background:var(--hover);text-decoration:none}
+.doc.on{background:var(--hover);box-shadow:inset 2px 0 0 var(--accent);color:var(--text)}
+.doc .yr{color:var(--accent2);font-size:10.5px;margin-right:5px;font-variant-numeric:tabular-nums}
+.doc .lg{color:var(--faint);font-size:10px;margin-left:4px}
+/* ---------- main ---------- */
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.topbar{display:flex;align-items:center;gap:12px;padding:12px 32px;border-bottom:1px solid var(--borderL);
+background:var(--bg);position:sticky;top:0;z-index:5}
+.crumb{font-size:12px;color:var(--muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crumb a{color:var(--muted)}
+.crumb span{color:var(--text2)}
+.tools{display:flex;gap:6px;align-items:center}
+.tool{border:1px solid var(--border);background:var(--card);color:var(--text2);border-radius:6px;
+font-size:11px;padding:4px 8px;cursor:pointer;font-family:var(--sans);line-height:1.2}
+.tool:hover{border-color:var(--accent2);color:var(--accent)}
+.wrap{max-width:820px;width:100%;margin:0 auto;padding:44px 32px 96px}
+.wrap.read{max-width:720px}
+/* landing */
+.hero h1{font-family:var(--serif);font-size:33px;line-height:1.15;font-weight:600;letter-spacing:-.01em}
+.hero .lede{font-size:17px;color:var(--text2);margin-top:14px;max-width:660px}
+.hero .lede em{color:var(--accent);font-style:normal}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:30px 0 8px}
+.stat{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px}
+.stat b{display:block;font-family:var(--serif);font-size:26px;font-weight:600;letter-spacing:-.02em}
+.stat span{display:block;font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);margin-top:3px}
+.note{background:#F4F1EC;border:1px solid var(--border);border-left:3px solid var(--accent2);
+border-radius:6px;padding:14px 18px;font-size:13.5px;color:var(--text2);margin:26px 0}
+.note b{color:var(--text)}
+.note a{text-decoration:underline}
+.cards{margin-top:34px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.card{display:block;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);
+padding:16px 18px;text-decoration:none;color:var(--text);transition:border-color .15s,transform .15s}
+.card:hover{border-color:var(--accent2);text-decoration:none;transform:translateY(-1px)}
+.card h3{font-family:var(--serif);font-size:16px;font-weight:600;display:flex;align-items:center;gap:7px}
+.card h3 .dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.card p{font-size:12.5px;color:var(--muted);margin-top:6px;line-height:1.5}
+.card .n{font-size:11px;color:var(--accent2);margin-top:8px;font-variant-numeric:tabular-nums}
+/* list page */
+.page-head h1{font-family:var(--serif);font-size:30px;font-weight:600;line-height:1.2}
+.page-head p{color:var(--muted);font-size:14px;margin-top:8px;max-width:640px}
+.index{margin-top:30px}
+.index .grp-h{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);
+margin:26px 0 8px;padding-bottom:6px;border-bottom:1px solid var(--borderL)}
+.item{padding:11px 0;border-bottom:1px solid var(--borderL)}
+.item a{font-family:var(--serif);font-size:16.5px;color:var(--text);line-height:1.35}
+.item a:hover{color:var(--accent)}
+.item .meta{font-size:12px;color:var(--muted);margin-top:3px}
+.item .meta .yr{color:var(--accent2)}
+/* doc */
+.doc-head h1{font-family:var(--serif);font-size:32px;line-height:1.22;font-weight:600;letter-spacing:-.01em}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}
+.chip{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);
+border:1px solid var(--border);background:var(--card);border-radius:100px;padding:3px 9px}
+.chip.k{color:var(--accent);border-color:rgba(139,111,71,.35)}
+.doc-head .auth{font-size:15px;color:var(--accent);margin-top:10px;font-style:italic}
+.doc-meta{margin:20px 0 28px;padding:12px 16px;background:#F4F1EC;border:1px solid var(--border);
+border-radius:6px;font-size:12px;color:var(--muted);line-height:1.7;overflow-wrap:anywhere}
+.doc-meta b{color:var(--text2);font-weight:600}
+.doc-meta a{text-decoration:underline}
+.article{font-size:var(--read,16.5px);line-height:1.8;color:#191919;overflow-wrap:break-word}
+.article p{margin:0 0 1.05em}
+.article h1,.article h2,.article h3,.article h4,.article h5,.article h6{
+font-family:var(--serif);line-height:1.3;margin:1.7em 0 .6em;font-weight:600}
+.article h1{font-size:1.4em}.article h2{font-size:1.28em}.article h3{font-size:1.14em}
+.article h4,.article h5,.article h6{font-size:1.02em;font-style:italic;font-weight:600}
+.article ul,.article ol{margin:0 0 1.05em 1.4em}
+.article li{margin:.25em 0}
+.article blockquote{margin:1.2em 0;padding:2px 0 2px 18px;border-left:2px solid var(--border);color:#444}
+.article img{max-width:100%;height:auto;display:block;margin:1.4em auto}
+.article table{border-collapse:collapse;margin:1.4em 0;font-size:.93em;display:block;overflow-x:auto;max-width:100%}
+.article td,.article th{border:1px solid var(--border);padding:6px 9px;vertical-align:top}
+.article a{text-decoration:underline;text-decoration-color:rgba(139,111,71,.4)}
+.article sup{font-size:.72em}
+.article center{display:block;text-align:center}
+.docnav{display:flex;gap:12px;align-items:center;margin-top:22px;padding-top:16px;border-top:1px solid var(--borderL)}
+.doc-foot{margin-top:56px;padding-top:18px;border-top:1px solid var(--border);display:flex;
+flex-wrap:wrap;gap:14px;font-size:12px;color:var(--muted);align-items:center}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);background:var(--card);
+border-radius:6px;padding:6px 11px;font-size:12px;color:var(--text2);text-decoration:none}
+.btn:hover{border-color:var(--accent2);color:var(--accent);text-decoration:none}
+.foot{margin-top:44px;font-size:11.5px;color:var(--faint);line-height:1.7}
+.foot a{color:var(--muted);text-decoration:underline}
+/* search results */
+#results{margin-top:26px}
+#results .item a{font-size:16px}
+#results .empty{color:var(--muted);font-size:14px;margin-top:20px}
+.hl{background:rgba(212,160,23,.22);padding:0 1px;border-radius:2px}
+/* mobile */
+.burger{display:none}
+@media (max-width:900px){
+  .sidebar{position:fixed;left:0;top:0;bottom:0;z-index:40;transform:translateX(-100%);
+  transition:transform .22s ease;height:100vh;width:min(86vw,360px);min-width:0;box-shadow:0 0 40px rgba(0,0,0,.16)}
+  body.nav-open .sidebar{transform:none}
+  body.nav-open .scrim{opacity:1;pointer-events:auto}
+  .scrim{position:fixed;inset:0;background:rgba(26,26,26,.28);opacity:0;pointer-events:none;
+  transition:opacity .2s;z-index:35}
+  .burger{display:inline-flex}
+  .wrap{padding:26px 18px 80px}
+  .wrap.read{max-width:100%}
+  .topbar{padding:10px 16px}
+  .hero h1{font-size:28px}
+  .hero .lede{font-size:15.5px}
+  .stats{grid-template-columns:repeat(2,1fr)}
+  .cards{grid-template-columns:1fr}
+  .doc-head h1{font-size:24px}
+  .article{font-size:16.5px}
+  .article table{font-size:.86em}
+  .sb-search{padding:10px 14px}
+}
+@media (max-width:420px){
+  .hero h1{font-size:24px}
+  .stats{gap:8px}
+  .stat b{font-size:21px}
+}
+"""
+
+JS = r"""
+(function(){
+  var D = window.FONDDATA || {sections:[],docs:[]};
+  var sb = document.getElementById('sbNav');
+  var here = document.body.dataset.doc || '';
+  var openKey = 'fondgp-open';
+  var open = {};
+  try { open = JSON.parse(localStorage.getItem(openKey) || '{}'); } catch(e) { open = {}; }
+
+  function esc(s){ return (s||'').replace(/[&<>"]/g, function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+
+  function render(){
+    var out = '';
+    D.sections.forEach(function(sec){
+      var docs = D.docs.filter(function(d){ return d.section === sec.key; });
+      if (!docs.length) return;
+      var isOpen = open[sec.key] !== undefined ? open[sec.key] : false;
+      out += '<details class="sec" data-sec="'+sec.key+'"'+(isOpen?' open':'')+'>' +
+        '<summary><span class="dot" style="background:'+sec.color+'"></span>'+esc(sec.name)+
+        '<span class="cnt">'+docs.length+'</span><span class="arw">▶</span></summary><div class="sec-body">';
+      var g = null;
+      docs.forEach(function(d){
+        if (d.group && d.group !== g) {
+          g = d.group;
+          out += '<div class="grp">'+esc(groupLabel(sec.key, g))+'</div>';
+        }
+        out += '<a class="doc'+(d.slug===here?' on':'')+'" href="/r/'+d.slug+'.html">'+
+          (d.year?'<span class="yr">'+d.year+'</span>':'')+esc(d.title)+'</a>';
+      });
+      out += '</div></details>';
+    });
+    sb.innerHTML = out;
+    Array.prototype.forEach.call(sb.querySelectorAll('details'), function(el){
+      el.addEventListener('toggle', function(){
+        open[el.dataset.sec] = el.open;
+        try { localStorage.setItem(openKey, JSON.stringify(open)); } catch(e){}
+      });
+    });
+  }
+  function groupLabel(sec, g){
+    if (sec === 'chteniya') return g + ' Чтения';
+    if (sec === 'personalia') return g + '-е годы';
+    return g;
+  }
+
+  // mobile drawer
+  var burger = document.getElementById('burger');
+  var scrim = document.getElementById('scrim');
+  if (burger) burger.addEventListener('click', function(){ document.body.classList.toggle('nav-open'); });
+  if (scrim) scrim.addEventListener('click', function(){ document.body.classList.remove('nav-open'); });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape') document.body.classList.remove('nav-open'); });
+
+  // reader font size
+  var size = parseInt(localStorage.getItem('fondgp-size') || '0', 10);
+  function applySize(){ document.documentElement.style.setProperty('--read', (16.5 + size) + 'px'); }
+  applySize();
+  var plus = document.getElementById('fzPlus'), minus = document.getElementById('fzMinus');
+  if (plus) plus.addEventListener('click', function(){
+    size = Math.min(6, size + 1); localStorage.setItem('fondgp-size', size); applySize(); });
+  if (minus) minus.addEventListener('click', function(){
+    size = Math.max(-3, size - 1); localStorage.setItem('fondgp-size', size); applySize(); });
+
+  // search
+  var q = document.getElementById('q');
+  var form = document.getElementById('sbSearch');
+  if (q) {
+    q.value = new URLSearchParams(location.search).get('q') || '';
+    var idx = null, loading = false;
+    function loadIndex(cb){
+      if (idx) return cb();
+      if (loading) return;
+      loading = true;
+      var s = document.createElement('script');
+      s.src = '/assets/search.js';
+      s.onload = function(){ idx = window.FONDSEARCH || []; cb(); };
+      s.onerror = function(){ idx = []; cb(); };
+      document.head.appendChild(s);
+    }
+    function snippet(text, qq){
+      var i = text.toLowerCase().indexOf(qq);
+      if (i < 0) return esc(text.slice(0, 180));
+      var a = Math.max(0, i - 80), b = Math.min(text.length, i + 140);
+      var pre = (a > 0 ? '…' : '') + esc(text.slice(a, i));
+      var mid = '<span class="hl">' + esc(text.slice(i, i + qq.length)) + '</span>';
+      var post = esc(text.slice(i + qq.length, b)) + (b < text.length ? '…' : '');
+      return pre + mid + post;
+    }
+    function run(){
+      var term = q.value.trim().toLowerCase();
+      var box = document.getElementById('results');
+      if (!box) { if (term) location.href = '/search.html?q=' + encodeURIComponent(q.value); return; }
+      if (!term) { box.innerHTML = ''; return; }
+      loadIndex(function(){
+        var hits = [];
+        for (var i = 0; i < idx.length && hits.length < 300; i++) {
+          var d = idx[i];
+          var tl = d.t.toLowerCase(), al = (d.a || '').toLowerCase();
+          var pos = -1, score = 0;
+          if (tl.indexOf(term) === 0) score = 100;
+          else if (tl.indexOf(term) > 0) score = 60;
+          else if (al.indexOf(term) >= 0) score = 40;
+          else { pos = (d.x || '').toLowerCase().indexOf(term); if (pos >= 0) score = 20; }
+          if (score) hits.push({d:d, s:score});
+        }
+        hits.sort(function(a,b){ return b.s - a.s; });
+        if (!hits.length) { box.innerHTML = '<div class="empty">Ничего не найдено по запросу «'+esc(q.value)+'».</div>'; return; }
+        var out = '<div class="page-head"><h1>Поиск</h1><p>'+hits.length+
+          (hits.length>=300?'+':'')+' результатов по запросу «'+esc(q.value)+'»</p></div><div class="index">';
+        hits.forEach(function(h){
+          var d = h.d;
+          var secName = (D.sections.filter(function(s){return s.key===d.s;})[0]||{}).name || '';
+          out += '<div class="item"><a href="/r/'+d.slug+'.html">'+esc(d.t)+'</a>'+
+            '<div class="meta">'+(d.a?esc(d.a)+' · ':'')+esc(secName)+(d.y?' · '+d.y:'')+'</div>'+
+            (d.x && h.s<=20 ? '<div class="meta">'+snippet(d.x, term)+'</div>' : '')+'</div>';
+        });
+        box.innerHTML = out + '</div>';
+      });
+    }
+    var t = null;
+    q.addEventListener('input', function(){ clearTimeout(t); t = setTimeout(run, 180); });
+    if (form) form.addEventListener('submit', function(e){ e.preventDefault(); run(); });
+    if (q.value) run();
+  }
+  render();
+})();
+"""
+
+
+def head(title, crumb_html, extra='', doc_slug=''):
+    return f"""<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{ESC(title)}</title>
+<meta name="description" content="Архив сайта Фонда Г.П. Щедровицкого (fondgp.ru): тексты, персоналии ММК, Чтения, семинары.">
+<link rel="stylesheet" href="/assets/style.css">
+{extra}
+</head>
+<body data-doc="{doc_slug}">
+<div class="app">
+<aside class="sidebar" id="sidebar">
+  <div class="sb-head">
+    <a class="brand" href="/"><span class="mark">Φ</span><h1>Фонд Г.П. Щедровицкого</h1></a>
+    <div class="sb-sub">Архив сайта fondgp.ru · 1999–2019</div>
+  </div>
+  <form class="sb-search" id="sbSearch" action="/search.html" method="get">
+    <input id="q" name="q" type="search" placeholder="Поиск по текстам…" autocomplete="off" aria-label="Поиск по текстам">
+  </form>
+  <nav class="sb-nav" id="sbNav"></nav>
+</aside>
+<div class="scrim" id="scrim"></div>
+<div class="main">
+  <div class="topbar">
+    <button class="tool burger" id="burger" aria-label="Разделы">☰</button>
+    <div class="crumb">{crumb_html}</div>
+    <div class="tools">
+      <button class="tool" id="fzMinus" title="Меньше шрифт">A−</button>
+      <button class="tool" id="fzPlus" title="Больше шрифт">A+</button>
+    </div>
+  </div>
+"""
+
+
+def tail(foot=''):
+    return f"""  {foot}
+</div>
+</div>
+<script src="/assets/data.js"></script>
+<script src="/assets/app.js"></script>
+</body>
+</html>
+"""
+
+
+FOOT = """<div class="foot">
+Частичный архив сайта <b>fondgp.ru</b> (Фонд развития методологических исследований, 1999–2019),
+восстановленный по снимкам Internet Archive. Тексты приведены в том виде, в каком они сохранились
+в архиве; часть страниц, иллюстраций и приложений утрачена. Права на тексты принадлежат
+Фонду «Институт развития им. Г.П. Щедровицкого» и авторам.
+Источник реконструкции: <a href="https://github.com/soviet-methodology/fondGP" target="_blank" rel="noopener">soviet-methodology/fondGP</a>
+(CC BY-SA 4.0). Сайт-читалка: <a href="https://github.com/AzamatSafarov/fondgp-archive" target="_blank" rel="noopener">Azamat Safarov</a>.
+</div>"""
+
+
+def build():
+    corpus = json.load(open(os.path.join(HERE, 'corpus.json'), encoding='utf-8'))
+    docs = []
+    skipped = []
+    for d in corpus['docs']:
+        r = link_ratio(d)
+        if r > 0.5 or d['title'].strip().lower() in DROP_TITLES:
+            skipped.append(d)
+            continue
+        d['_lr'] = r
+        docs.append(prep(d))
+    # links to pages that were dropped as catalogue/index pages go back to the original site
+    kept_slugs = {d['slug'] for d in docs}
+    src_by_slug = {d['slug']: d['src_url'] for d in corpus['docs']}
+    def fix_links(m):
+        slug = m.group(1)
+        if slug in kept_slugs:
+            return m.group(0)
+        return src_by_slug.get(slug, m.group(0))
+    spacers = 0
+    for d in docs:
+        d['html'] = re.sub(r'/r/([a-z0-9\-]+)\.html', fix_links, d['html'])
+        d['html'], removed = strip_spacers(d['html'])
+        spacers += removed
+    print('spacer images removed:', spacers)
+
+    order = {s['key']: i for i, s in enumerate(SECTIONS)}
+    docs.sort(key=lambda d: (order[d['section']],) + sort_key(d))
+
+    # ---- write files ----
+    if os.path.isdir(PUB):
+        for name in os.listdir(PUB):
+            path = os.path.join(PUB, name)
+            if os.path.isdir(path):
+                shutil.rmtree(path)
+            else:
+                os.remove(path)
+    else:
+        os.makedirs(PUB)
+    for p in ('assets', 'r', 's', 'md'):
+        os.makedirs(os.path.join(PUB, p), exist_ok=True)
+    os.makedirs(os.path.join(PUB, 'assets', 'img'), exist_ok=True)
+
+    open(os.path.join(PUB, 'assets', 'style.css'), 'w', encoding='utf-8').write(CSS)
+    open(os.path.join(PUB, 'assets', 'app.js'), 'w', encoding='utf-8').write(JS)
+
+    # images
+    used_imgs = set()
+    for d in docs:
+        used_imgs.update(os.path.basename(i) for i in d['imgs'])
+    copied = 0
+    for name in sorted(used_imgs):
+        src = os.path.join(SRC_IMG, name)
+        if os.path.exists(src):
+            shutil.copy2(src, os.path.join(PUB, 'assets', 'img', name))
+            copied += 1
+
+    by_sec = defaultdict(list)
+    for d in docs:
+        by_sec[d['section']].append(d)
+
+    stats = dict(
+        docs=len(docs),
+        works=len(by_sec['biblio']) + len(by_sec['int']) + len(by_sec['chteniya']) + len(by_sec['mmk']),
+        people=len(by_sec['personalia']),
+        chars=sum(d['chars'] for d in docs),
+        imgs=copied,
+    )
+
+    # ---- data.js ----
+    data = dict(sections=[{k: s[k] for k in ('key', 'name', 'color')} for s in SECTIONS],
+                stats=stats,
+                docs=[dict(slug=d['slug'], section=d['section'], title=d['title'],
+                           author=d['author'], year=d['year'], group=d['group']) for d in docs])
+    open(os.path.join(PUB, 'assets', 'data.js'), 'w', encoding='utf-8').write(
+        'window.FONDDATA=' + json.dumps(data, ensure_ascii=False, separators=(',', ':')) + ';')
+
+    # ---- search.js ----
+    items = []
+    for d in docs:
+        txt = BeautifulSoup(d['html'], 'lxml').get_text(' ', strip=True)
+        txt = re.sub(r'\s+', ' ', txt)[:12000]
+        items.append(dict(slug=d['slug'], t=d['title'], a=d['author'], s=d['section'],
+                          y=d['year'], x=txt))
+    open(os.path.join(PUB, 'assets', 'search.js'), 'w', encoding='utf-8').write(
+        'window.FONDSEARCH=' + json.dumps(items, ensure_ascii=False, separators=(',', ':')) + ';')
+
+    # ---- landing ----
+    total_m = stats['chars'] / 1e6
+    cards = ''
+    for s in SECTIONS:
+        n = len(by_sec[s['key']])
+        if not n:
+            continue
+        cards += f"""<a class="card" href="/s/{s['key']}.html">
+<h3><span class="dot" style="background:{s['color']}"></span>{ESC(s['name'])}</h3>
+<p>{ESC(s['note'])}</p><div class="n">{n} {'документ' if n % 10 == 1 and n % 100 != 11 else 'документов'}</div></a>"""
+
+    crumb = '<a href="/">Фонд Г.П. Щедровицкого</a> · <span>Архив fondgp.ru</span>'
+    landing = head('Фонд Г.П. Щедровицкого — архив сайта fondgp.ru', crumb) + f"""
+<div class="wrap">
+<div class="hero">
+<h1>Фонд Г.П. Щедровицкого</h1>
+<p class="lede">Архив сайта <em>fondgp.ru</em> — интернет-дома Фонда развития методологических
+исследований и Московского методологического кружка. Тексты Г.П. Щедровицкого и участников ММК,
+материалы Чтений, биографии, книги и хроника Фонда.</p>
+</div>
+<div class="stats">
+  <div class="stat"><b>{stats['docs']}</b><span>документов</span></div>
+  <div class="stat"><b>{stats['people']}</b><span>биографий</span></div>
+  <div class="stat"><b>{total_m:.1f} млн</b><span>знаков текста</span></div>
+  <div class="stat"><b>{stats['imgs']}</b><span>иллюстраций</span></div>
+</div>
+<div class="note"><b>Что это за архив.</b> Сайт фонда работал с конца 1990-х до 2019 года и был
+спасён из Wayback Machine лишь частично: Internet Archive сохранял страницы неравномерно, а
+приложенные файлы (doc, pdf, zip) часто не копировались. Здесь собрано то, что уцелело: полные
+тексты читаются, у каждой страницы указан исходный адрес и дата снимка. Это не полное собрание
+сочинений — часть материалов утрачена безвозвратно. <a href="/about.html">Подробнее об архиве</a>.</div>
+<div class="cards">{cards}</div>
+{FOOT}
+</div>
+""" + tail()
+    open(os.path.join(PUB, 'index.html'), 'w', encoding='utf-8').write(landing)
+
+    # ---- about ----
+    about = head('Об архиве — Фонд Г.П. Щедровицкого',
+                 '<a href="/">Фонд Г.П. Щедровицкого</a> · <span>Об архиве</span>') + f"""
+<div class="wrap">
+<div class="page-head"><h1>Об архиве</h1></div>
+<div class="article">
+<p>Сайт <b>fondgp.ru</b> — интернет-представительство Фонда развития методологических исследований
+имени Г.П. Щедровицкого — существовал с конца 1990-х до 2019 года. На нём публиковались работы
+Георгия Петровича Щедровицкого и участников Московского методологического кружка, материалы
+ежегодных Чтений, биографии методологов, каталог книг Фонда и новости.</p>
+<p>После прекращения работы сайта его содержимое сохранилось только в Internet Archive. За двадцать
+лет Wayback Machine сделал более семи тысяч снимков, но покрытие неравномерно: одни страницы
+копировались десятки раз, другие — ни разу; изображения и присоединённые документы (doc, pdf, zip)
+чаще всего не сохранялись. В 2025–2026 годах на уцелевших страницах появился сторонний спам,
+из-за которого сайт выглядел «захваченным»; сам Фонд — теперь Институт развития им. Г.П. Щедровицкого —
+продолжает работу и проводит Чтения.</p>
+<p>Этот сайт — читалка поверх реконструкции архива
+(<a href="https://github.com/soviet-methodology/fondGP" target="_blank" rel="noopener">soviet-methodology/fondGP</a>):
+654 страницы, восстановленные из снимков, очищенные от навигации и спама. Здесь собрано
+{stats['docs']} документов объёмом около {total_m:.1f} млн знаков.</p>
+<h3>Что важно знать</h3>
+<ul>
+<li><b>Полнота.</b> Это частичный архив. Отсутствующие тексты не выдуманы и не дописаны — их просто нет.</li>
+<li><b>Происхождение.</b> У каждого документа указан исходный адрес на fondgp.ru, ссылка на снимок
+Wayback Machine и дата снимка. Текст приведён в том виде, в каком он сохранился.</li>
+<li><b>Иллюстрации.</b> Сохранилось {stats['imgs']} изображений; часть иллюстраций в текстах утрачена
+вместе с файлами, которые Internet Archive не копировал.</li>
+<li><b>Права.</b> Тексты принадлежат Фонду «Институт развития им. Г.П. Щедровицкого» и авторам.
+Реконструкция архива распространяется под лицензией CC BY-SA 4.0.</li>
+</ul>
+<h3>Как читать</h3>
+<p>Разделы слева повторяют структуру исходного сайта: публикации Г.П. Щедровицкого, статьи на
+иностранных языках, тексты участников ММК, Чтения, семинары, персоналии, книги и новости.
+Поиск идёт по заголовкам и полным текстам. К каждому документу можно скачать Markdown-копию.</p>
+</div>
+{FOOT}
+</div>
+""" + tail()
+    open(os.path.join(PUB, 'about.html'), 'w', encoding='utf-8').write(about)
+
+    # ---- section pages ----
+    for s in SECTIONS:
+        ds = by_sec[s['key']]
+        if not ds:
+            continue
+        items_html = ''
+        g = None
+        for d in ds:
+            if d['group'] and d['group'] != g:
+                g = d['group']
+                label = (f"{g} Чтения" if s['key'] == 'chteniya'
+                         else f"{g}-е годы" if s['key'] == 'personalia' else g)
+                items_html += f'<div class="grp-h">{ESC(label)}</div>'
+            meta = []
+            if d['author']:
+                meta.append(ESC(d['author']))
+            if d['year']:
+                meta.append(f'<span class="yr">{d["year"]}</span>')
+            meta.append(f"{fmt(d['chars'])} зн.")
+            items_html += (f'<div class="item"><a href="/r/{d["slug"]}.html">{ESC(d["title"])}</a>'
+                           f'<div class="meta">{" · ".join(meta)}</div></div>')
+        page = head(f"{s['name']} — Фонд Г.П. Щедровицкого",
+                    f'<a href="/">Фонд Г.П. Щедровицкого</a> · <span>{ESC(s["name"])}</span>') + f"""
+<div class="wrap">
+<div class="page-head"><h1>{ESC(s['name'])}</h1><p>{ESC(s['note'])} Всего {len(ds)} документов.</p></div>
+<div class="index">{items_html}</div>
+{FOOT}
+</div>
+""" + tail()
+        open(os.path.join(PUB, 's', f"{s['key']}.html"), 'w', encoding='utf-8').write(page)
+
+    # ---- search page ----
+    sp = head('Поиск — Фонд Г.П. Щедровицкого',
+              '<a href="/">Фонд Г.П. Щедровицкого</a> · <span>Поиск</span>') + f"""
+<div class="wrap">
+<div class="page-head"><h1>Поиск</h1><p>Поиск по заголовкам, авторам и полным текстам архива.</p></div>
+<div id="results"></div>
+{FOOT}
+</div>
+""" + tail()
+    open(os.path.join(PUB, 'search.html'), 'w', encoding='utf-8').write(sp)
+
+    # ---- document pages ----
+    for i, d in enumerate(docs):
+        if not d['author'] and d['section'] == 'biblio':
+            d['author'] = 'Г.П. Щедровицкий'
+        sec = SMAP[d['section']]
+        nxt = docs[i + 1] if i + 1 < len(docs) and docs[i + 1]['section'] == d['section'] else None
+        prv = docs[i - 1] if i > 0 and docs[i - 1]['section'] == d['section'] else None
+        crumb = (f'<a href="/">Фонд Г.П. Щедровицкого</a> · '
+                 f'<a href="/s/{sec["key"]}.html">{ESC(sec["name"])}</a> · <span>{ESC(d["title"])}</span>')
+        meta_rows = [f'<b>Источник:</b> <a href="{ESC(d["src_url"])}" target="_blank" rel="noopener">{ESC(d["src_url"])}</a>']
+        if d['wayback']:
+            ts = re.search(r'/web/(\d{14})/', d['wayback'])
+            date = f" (снимок {ts.group(1)[6:8]}.{ts.group(1)[4:6]}.{ts.group(1)[:4]})" if ts else ''
+            meta_rows.append(f'<b>Wayback Machine:</b> <a href="{ESC(d["wayback"])}" target="_blank" rel="noopener">снимок{date}</a>')
+        dups = d.get('dup_urls') or []
+        if dups:
+            meta_rows.append(f'<b>Сохранено снимков страницы:</b> {len(dups) + 1}')
+        if d['dropped_imgs']:
+            meta_rows.append(f'<b>Не сохранилось иллюстраций:</b> {d["dropped_imgs"]}')
+        meta_rows.append(f'<b>Объём:</b> {fmt(d["chars"])} знаков')
+        KIND = dict(biblio='текст', int='статья', chteniya='материалы чтений', mmk='текст',
+                    seminars='семинар', personalia='биография', books='книга', news='новость')
+        chips = f'<span class="chip k">{ESC(KIND.get(d["section"], "текст"))}</span>'
+        if d['year']:
+            chips += f'<span class="chip">{d["year"]}</span>'
+        chips += f'<span class="chip">{ESC(sec["name"])}</span>'
+        if d['group'] and d['section'] == 'chteniya':
+            chips += f'<span class="chip">{d["group"]} Чтения</span>'
+        nav = ''
+        if prv or nxt:
+            nav = '<div class="docnav">'
+            nav += (f'<a class="btn" href="/r/{prv["slug"]}.html">← {ESC(prv["title"][:60])}</a>'
+                    if prv else '<span></span>')
+            nav += (f'<a class="btn" href="/r/{nxt["slug"]}.html" style="margin-left:auto;text-align:right">{ESC(nxt["title"][:60])} →</a>'
+                    if nxt else '<span></span>')
+            nav += '</div>'
+        page = head(d['title'], crumb, doc_slug=d['slug']) + f"""
+<div class="wrap read">
+<div class="doc-head">
+<div class="chips">{chips}</div>
+<h1>{ESC(d['title'])}</h1>
+{f'<div class="auth">{ESC(d["author"])}</div>' if d['author'] else ''}
+</div>
+<div class="doc-meta">{'<br>'.join(meta_rows)}</div>
+<div class="article">
+{d['html']}
+</div>
+<div class="doc-foot">
+<a class="btn" href="/md/{d['slug']}.md" download>↓ Markdown</a>
+<a class="btn" href="{ESC(d['wayback']) or ESC(d['src_url'])}" target="_blank" rel="noopener">Оригинал в Wayback</a>
+<a class="btn" href="/s/{sec['key']}.html">← {ESC(sec['name'])}</a>
+</div>
+{nav}
+{FOOT}
+</div>
+""" + tail()
+        open(os.path.join(PUB, 'r', f"{d['slug']}.html"), 'w', encoding='utf-8').write(page)
+        open(os.path.join(PUB, 'md', f"{d['slug']}.md"), 'w', encoding='utf-8').write(d['md'])
+
+    # ---- 404 ----
+    nf = head('Страница не найдена — Фонд Г.П. Щедровицкого',
+              '<a href="/">Фонд Г.П. Щедровицкого</a> · <span>404</span>') + """
+<div class="wrap read">
+<div class="page-head"><h1>Страница не найдена</h1>
+<p>Такой страницы в архиве нет — возможно, она не сохранилась в Wayback Machine
+или адрес был скопирован с ошибкой.</p></div>
+<p style="margin-top:22px"><a class="btn" href="/">← На главную</a>
+<a class="btn" href="/search.html" style="margin-left:8px">Поиск по архиву</a></p>
+</div>
+""" + tail()
+    open(os.path.join(PUB, '404.html'), 'w', encoding='utf-8').write(nf)
+
+    # ---- vercel config ----
+    open(os.path.join(HERE, 'vercel.json'), 'w', encoding='utf-8').write(json.dumps({
+        "framework": None,
+        "buildCommand": "",
+        "outputDirectory": "public",
+        "cleanUrls": False,
+        "trailingSlash": False,
+        "headers": [
+            {"source": "/assets/(.*)", "headers": [{"key": "Cache-Control", "value": "public, max-age=3600"}]}
+        ]
+    }, indent=2, ensure_ascii=False))
+
+    print('docs:', len(docs), 'skipped:', len(skipped))
+    print('by section:', {k: len(v) for k, v in by_sec.items()})
+    print('stats:', stats)
+    print('images copied:', copied, 'of', len(used_imgs))
+    print('search.js MB:', round(os.path.getsize(os.path.join(PUB, 'assets', 'search.js')) / 1e6, 2))
+    print('skipped titles:', [s['title'][:40] for s in skipped])
+
+
+if __name__ == '__main__':
+    build()
