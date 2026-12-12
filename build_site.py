@@ -171,6 +171,8 @@ font-size:12.5px;font-weight:600;letter-spacing:.02em;list-style:none;color:var(
 .sec>summary .cnt{margin-left:auto;font-weight:400;font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums}
 .sec>summary .arw{font-size:9px;color:var(--accent2);transition:transform .18s;width:9px}
 .sec[open]>summary .arw{transform:rotate(90deg)}
+.sec.active>summary{color:var(--accent)}
+.sec.active>summary .cnt{color:var(--accent2)}
 .sec-body{padding:2px 0 6px}
 .grp{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);
 padding:8px 8px 3px 22px}
@@ -303,13 +305,23 @@ JS = r"""
 
   function esc(s){ return (s||'').replace(/[&<>"]/g, function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
 
+  var curSec = '';
+  (function(){
+    var path = location.pathname;
+    if (path.indexOf('/s/') === 0) curSec = path.slice(3).replace(/\.html$/, '');
+    else if (here) {
+      var me = D.docs.filter(function(d){ return d.slug === here; })[0];
+      if (me) curSec = me.section;
+    }
+  })();
+
   function render(){
     var out = '';
     D.sections.forEach(function(sec){
       var docs = D.docs.filter(function(d){ return d.section === sec.key; });
       if (!docs.length) return;
-      var isOpen = open[sec.key] !== undefined ? open[sec.key] : false;
-      out += '<details class="sec" data-sec="'+sec.key+'"'+(isOpen?' open':'')+'>' +
+      var isOpen = open[sec.key] !== undefined ? open[sec.key] : (sec.key === curSec);
+      out += '<details class="sec'+(sec.key===curSec?' active':'')+'" data-sec="'+sec.key+'"'+(isOpen?' open':'')+'>' +
         '<summary><span class="dot" style="background:'+sec.color+'"></span>'+esc(sec.name)+
         '<span class="cnt">'+docs.length+'</span><span class="arw">▶</span></summary><div class="sec-body">';
       var g = null;
@@ -763,7 +775,7 @@ Wayback Machine и дата снимка. Текст приведён в том 
         "cleanUrls": False,
         "trailingSlash": False,
         "headers": [
-            {"source": "/assets/(.*)", "headers": [{"key": "Cache-Control", "value": "public, max-age=3600"}]}
+            {"source": "/assets/(.*)", "headers": [{"key": "Cache-Control", "value": "public, max-age=600"}]}
         ]
     }, indent=2, ensure_ascii=False))
 

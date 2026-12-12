@@ -9,13 +9,23 @@
 
   function esc(s){ return (s||'').replace(/[&<>"]/g, function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
 
+  var curSec = '';
+  (function(){
+    var path = location.pathname;
+    if (path.indexOf('/s/') === 0) curSec = path.slice(3).replace(/\.html$/, '');
+    else if (here) {
+      var me = D.docs.filter(function(d){ return d.slug === here; })[0];
+      if (me) curSec = me.section;
+    }
+  })();
+
   function render(){
     var out = '';
     D.sections.forEach(function(sec){
       var docs = D.docs.filter(function(d){ return d.section === sec.key; });
       if (!docs.length) return;
-      var isOpen = open[sec.key] !== undefined ? open[sec.key] : false;
-      out += '<details class="sec" data-sec="'+sec.key+'"'+(isOpen?' open':'')+'>' +
+      var isOpen = open[sec.key] !== undefined ? open[sec.key] : (sec.key === curSec);
+      out += '<details class="sec'+(sec.key===curSec?' active':'')+'" data-sec="'+sec.key+'"'+(isOpen?' open':'')+'>' +
         '<summary><span class="dot" style="background:'+sec.color+'"></span>'+esc(sec.name)+
         '<span class="cnt">'+docs.length+'</span><span class="arw">▶</span></summary><div class="sec-body">';
       var g = null;

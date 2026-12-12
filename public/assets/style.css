@@ -35,6 +35,8 @@ font-size:12.5px;font-weight:600;letter-spacing:.02em;list-style:none;color:var(
 .sec>summary .cnt{margin-left:auto;font-weight:400;font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums}
 .sec>summary .arw{font-size:9px;color:var(--accent2);transition:transform .18s;width:9px}
 .sec[open]>summary .arw{transform:rotate(90deg)}
+.sec.active>summary{color:var(--accent)}
+.sec.active>summary .cnt{color:var(--accent2)}
 .sec-body{padding:2px 0 6px}
 .grp{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);
 padding:8px 8px 3px 22px}
