@@ -127,6 +127,30 @@ def strip_spacers(html):
     return str(soup), removed
 
 
+FIG_ALT_BAD = re.compile(r'^(image\d+|img\d+|рис\.?\s*\d+|picture\d*|untitled.*)$', re.I)
+
+
+def wrap_figures(html):
+    """Wrap article images in <figure>, move meaningful alt text into a caption."""
+    soup = BeautifulSoup(html, 'lxml')
+    n = 0
+    for im in soup.find_all('img'):
+        alt = (im.get('alt') or '').strip()
+        parent = im.parent
+        if parent and parent.name == 'figure':
+            continue
+        fig = soup.new_tag('figure')
+        fig['class'] = 'fig'
+        im.replace_with(fig)
+        fig.append(im)
+        if alt and len(alt) > 3 and not FIG_ALT_BAD.match(alt):
+            cap = soup.new_tag('figcaption')
+            cap.string = alt
+            fig.append(cap)
+        n += 1
+    return str(soup), n
+
+
 ESC = lambda s: H.escape(s, quote=True)
 
 
@@ -195,6 +219,9 @@ font-size:11px;padding:4px 8px;cursor:pointer;font-family:var(--sans);line-heigh
 .tool:hover{border-color:var(--accent2);color:var(--accent)}
 .wrap{max-width:820px;width:100%;margin:0 auto;padding:44px 32px 96px}
 .wrap.read{max-width:720px}
+.paper{background:var(--card);border:1px solid var(--border);border-radius:14px;
+padding:38px 44px 44px;box-shadow:0 3px 16px rgba(0,0,0,.04)}
+@media (max-width:900px){.paper{padding:22px 18px 28px;border-radius:10px}}
 /* landing */
 .hero h1{font-family:var(--serif);font-size:33px;line-height:1.15;font-weight:600;letter-spacing:-.01em}
 .hero .lede{font-size:17px;color:var(--text2);margin-top:14px;max-width:660px}
@@ -237,7 +264,7 @@ border:1px solid var(--border);background:var(--card);border-radius:100px;paddin
 border-radius:6px;font-size:12px;color:var(--muted);line-height:1.7;overflow-wrap:anywhere}
 .doc-meta b{color:var(--text2);font-weight:600}
 .doc-meta a{text-decoration:underline}
-.article{font-size:var(--read,16.5px);line-height:1.8;color:#191919;overflow-wrap:break-word}
+.article{font-family:var(--serif);font-size:var(--read,17px);line-height:1.78;color:#1c1a18;overflow-wrap:break-word}
 .article p{margin:0 0 1.05em}
 .article h1,.article h2,.article h3,.article h4,.article h5,.article h6{
 font-family:var(--serif);line-height:1.3;margin:1.7em 0 .6em;font-weight:600}
@@ -246,7 +273,31 @@ font-family:var(--serif);line-height:1.3;margin:1.7em 0 .6em;font-weight:600}
 .article ul,.article ol{margin:0 0 1.05em 1.4em}
 .article li{margin:.25em 0}
 .article blockquote{margin:1.2em 0;padding:2px 0 2px 18px;border-left:2px solid var(--border);color:#444}
-.article img{max-width:100%;height:auto;display:block;margin:1.4em auto}
+.article img{max-width:100%;height:auto;display:block;margin:0 auto;border-radius:6px;cursor:zoom-in}
+.article figure.fig{margin:1.7em 0;text-align:center}
+.article figure.fig img{max-height:70vh;width:auto;object-fit:contain;background:#fff;
+box-shadow:0 1px 2px rgba(0,0,0,.06),0 6px 18px rgba(0,0,0,.05)}
+.article figure.fig figcaption{font-family:var(--sans);font-size:12px;color:var(--muted);
+margin-top:8px;line-height:1.5;max-width:70ch;margin-left:auto;margin-right:auto}
+.article figure.fig:hover img{box-shadow:0 2px 4px rgba(0,0,0,.08),0 10px 26px rgba(0,0,0,.09)}
+/* lightbox */
+.lb{position:fixed;inset:0;z-index:120;background:rgba(22,20,18,.92);display:flex;
+flex-direction:column;align-items:center;justify-content:center;padding:28px;opacity:0;
+pointer-events:none;transition:opacity .18s ease}
+.lb.on{opacity:1;pointer-events:auto}
+.lb img{max-width:94vw;max-height:84vh;width:auto;height:auto;background:#fff;border-radius:4px;
+box-shadow:0 18px 60px rgba(0,0,0,.45)}
+.lb-bar{display:flex;gap:14px;align-items:center;margin-top:16px;font-family:var(--sans);font-size:12px}
+.lb-bar a,.lb-bar span{color:#E8E2D8;text-decoration:none;border-bottom:1px solid rgba(232,226,216,.35)}
+.lb-bar a:hover{color:#fff}
+.lb-x{position:absolute;top:18px;right:22px;width:38px;height:38px;border:1px solid rgba(255,255,255,.28);
+background:transparent;color:#fff;border-radius:50%;font-size:16px;cursor:pointer;line-height:1}
+.lb-x:hover{background:rgba(255,255,255,.12)}
+/* focus + motion polish */
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
+.card,.item a,.doc,.btn,.tool{transition:background-color .15s ease,border-color .15s ease,color .15s ease,box-shadow .15s ease}
+.article a{transition:color .12s ease}
+.copied{color:var(--accent)!important;border-color:rgba(139,111,71,.45)!important}
 .article table{border-collapse:collapse;margin:1.4em 0;font-size:.93em;display:block;overflow-x:auto;max-width:100%}
 .article td,.article th{border:1px solid var(--border);padding:6px 9px;vertical-align:top}
 .article a{text-decoration:underline;text-decoration-color:rgba(139,111,71,.4)}
@@ -283,7 +334,13 @@ border-radius:6px;padding:6px 11px;font-size:12px;color:var(--text2);text-decora
   .stats{grid-template-columns:repeat(2,1fr)}
   .cards{grid-template-columns:1fr}
   .doc-head h1{font-size:24px}
-  .article{font-size:16.5px}
+  .article{font-size:16.8px}
+  .doc{padding:9px 8px 9px 20px;min-height:40px;display:flex;align-items:center;font-size:12.5px}
+  .tool{padding:8px 10px;font-size:12px}
+  .article figure.fig img{max-height:62vh}
+  .lb{padding:12px}
+  .lb img{max-width:96vw;max-height:78vh}
+  .lb-x{top:10px;right:12px}
   .article table{font-size:.86em}
   .sb-search{padding:10px 14px}
 }
@@ -330,7 +387,8 @@ JS = r"""
           g = d.group;
           out += '<div class="grp">'+esc(groupLabel(sec.key, g))+'</div>';
         }
-        out += '<a class="doc'+(d.slug===here?' on':'')+'" href="/r/'+d.slug+'.html">'+
+        out += '<a class="doc'+(d.slug===here?' on':'')+'" href="/r/'+d.slug+'.html" data-s="'+
+          esc((d.title+' '+(d.author||'')).toLowerCase())+'">'+
           (d.year?'<span class="yr">'+d.year+'</span>':'')+esc(d.title)+'</a>';
       });
       out += '</div></details>';
@@ -358,7 +416,7 @@ JS = r"""
 
   // reader font size
   var size = parseInt(localStorage.getItem('fondgp-size') || '0', 10);
-  function applySize(){ document.documentElement.style.setProperty('--read', (16.5 + size) + 'px'); }
+  function applySize(){ document.documentElement.style.setProperty('--read', (17 + size) + 'px'); }
   applySize();
   var plus = document.getElementById('fzPlus'), minus = document.getElementById('fzMinus');
   if (plus) plus.addEventListener('click', function(){
@@ -427,6 +485,77 @@ JS = r"""
     if (form) form.addEventListener('submit', function(e){ e.preventDefault(); run(); });
     if (q.value) run();
   }
+
+  // live filter of the sidebar list (keeps Enter = full-text search page)
+  var qi = document.getElementById('q');
+  if (qi) {
+    var sections = [].slice.call(sb.querySelectorAll('details'));
+    qi.addEventListener('input', function(){
+      var term = qi.value.trim().toLowerCase();
+      var docs = [].slice.call(sb.querySelectorAll('.doc'));
+      var grps = [].slice.call(sb.querySelectorAll('.grp'));
+      if (!term) {
+        docs.forEach(function(d){ d.style.display = ''; });
+        grps.forEach(function(g){ g.style.display = ''; });
+        return;
+      }
+      sections.forEach(function(s){ s.open = true; });
+      grps.forEach(function(g){ g.style.display = 'none'; });
+      docs.forEach(function(d){
+        var hit = (d.dataset.s || d.textContent.toLowerCase()).indexOf(term) >= 0;
+        d.style.display = hit ? '' : 'none';
+      });
+    });
+  }
+
+  // lightbox for article images
+  var lb = document.getElementById('lb'), lbImg = document.getElementById('lbImg'),
+      lbOpen = document.getElementById('lbOpen'), lbCap = document.getElementById('lbCap');
+  if (lb && lbImg) {
+    var lastFocus = null;
+    function openLb(src, alt, caption){
+      lastFocus = document.activeElement;
+      lbImg.src = src; lbImg.alt = alt || '';
+      lbOpen.href = src;
+      lbCap.textContent = caption || '';
+      lb.classList.add('on'); lb.setAttribute('aria-hidden','false');
+      document.body.style.overflow = 'hidden';
+    }
+    function closeLb(){
+      lb.classList.remove('on'); lb.setAttribute('aria-hidden','true');
+      document.body.style.overflow = '';
+      if (lastFocus && lastFocus.focus) lastFocus.focus();
+    }
+    document.addEventListener('click', function(e){
+      var im = (e.target.closest ? e.target.closest('.article img') : null);
+      if (im) { e.preventDefault();
+        var fig = im.closest('figure');
+        var cap = fig && fig.querySelector('figcaption');
+        openLb(im.currentSrc || im.src, im.alt, cap ? cap.textContent : '');
+        return; }
+      if (e.target === lb || e.target.id === 'lbClose') closeLb();
+    });
+    document.addEventListener('keydown', function(e){
+      if (e.key === 'Escape' && lb.classList.contains('on')) closeLb(); });
+  }
+
+  // copy page link
+  var cp = document.getElementById('copyLink');
+  if (cp) cp.addEventListener('click', function(){
+    var url = location.origin + location.pathname;
+    function done(){ cp.textContent = 'Ссылка скопирована'; cp.classList.add('copied');
+      setTimeout(function(){ cp.textContent = 'Скопировать ссылку'; cp.classList.remove('copied'); }, 1800); }
+    function fallback(){
+      var t = document.createElement('textarea'); t.value = url;
+      t.style.position = 'fixed'; t.style.opacity = '0';
+      document.body.appendChild(t); t.select();
+      try { document.execCommand('copy'); done(); } catch(err) { cp.textContent = url; }
+      document.body.removeChild(t);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, fallback);
+    else fallback();
+  });
+
   render();
 })();
 """
@@ -435,7 +564,7 @@ JS = r"""
 NOSCRIPT = ''.join(f'<a class="doc" href="/s/{s["key"]}.html">{s["name"]}</a>' for s in SECTIONS)
 
 
-def head(title, crumb_html, extra='', doc_slug=''):
+def head(title, crumb_html, extra='', doc_slug='', orig_url=''):
     return f"""<!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -464,6 +593,7 @@ def head(title, crumb_html, extra='', doc_slug=''):
     <button class="tool burger" id="burger" aria-label="Разделы">☰</button>
     <div class="crumb">{crumb_html}</div>
     <div class="tools">
+      {f'<a class="tool" href="{ESC(orig_url)}" target="_blank" rel="noopener">Оригинал ↗</a>' if orig_url else ''}
       <button class="tool" id="fzMinus" title="Меньше шрифт">A−</button>
       <button class="tool" id="fzPlus" title="Больше шрифт">A+</button>
     </div>
@@ -474,6 +604,12 @@ def head(title, crumb_html, extra='', doc_slug=''):
 def tail(foot=''):
     return f"""  {foot}
 </div>
+</div>
+<div class="lb" id="lb" aria-hidden="true">
+  <button class="lb-x" id="lbClose" aria-label="Закрыть">✕</button>
+  <img id="lbImg" alt="">
+  <div class="lb-bar"><a id="lbOpen" href="#" target="_blank" rel="noopener">Открыть оригинал ↗</a>
+  <span id="lbCap"></span></div>
 </div>
 <script src="/assets/data.js"></script>
 <script src="/assets/app.js"></script>
@@ -512,11 +648,14 @@ def build():
             return m.group(0)
         return src_by_slug.get(slug, m.group(0))
     spacers = 0
+    figures = 0
     for d in docs:
         d['html'] = re.sub(r'/r/([a-z0-9\-]+)\.html', fix_links, d['html'])
         d['html'], removed = strip_spacers(d['html'])
         spacers += removed
-    print('spacer images removed:', spacers)
+        d['html'], figs = wrap_figures(d['html'])
+        figures += figs
+    print('spacer images removed:', spacers, ' figures:', figures)
 
     order = {s['key']: i for i, s in enumerate(SECTIONS)}
     docs.sort(key=lambda d: (order[d['section']],) + sort_key(d))
@@ -734,8 +873,9 @@ Wayback Machine и дата снимка. Текст приведён в том 
             nav += (f'<a class="btn" href="/r/{nxt["slug"]}.html" style="margin-left:auto;text-align:right">{ESC(nxt["title"][:60])} →</a>'
                     if nxt else '<span></span>')
             nav += '</div>'
-        page = head(d['title'], crumb, doc_slug=d['slug']) + f"""
+        page = head(d['title'], crumb, doc_slug=d['slug'], orig_url=d['wayback'] or d['src_url']) + f"""
 <div class="wrap read">
+<div class="paper">
 <div class="doc-head">
 <div class="chips">{chips}</div>
 <h1>{ESC(d['title'])}</h1>
@@ -745,8 +885,10 @@ Wayback Machine и дата снимка. Текст приведён в том 
 <div class="article">
 {d['html']}
 </div>
+</div>
 <div class="doc-foot">
 <a class="btn" href="/md/{d['slug']}.md" download>↓ Markdown</a>
+<button class="btn" id="copyLink" type="button">Скопировать ссылку</button>
 <a class="btn" href="{ESC(d['wayback']) or ESC(d['src_url'])}" target="_blank" rel="noopener">Оригинал в Wayback</a>
 <a class="btn" href="/s/{sec['key']}.html">← {ESC(sec['name'])}</a>
 </div>

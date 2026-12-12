@@ -34,7 +34,8 @@
           g = d.group;
           out += '<div class="grp">'+esc(groupLabel(sec.key, g))+'</div>';
         }
-        out += '<a class="doc'+(d.slug===here?' on':'')+'" href="/r/'+d.slug+'.html">'+
+        out += '<a class="doc'+(d.slug===here?' on':'')+'" href="/r/'+d.slug+'.html" data-s="'+
+          esc((d.title+' '+(d.author||'')).toLowerCase())+'">'+
           (d.year?'<span class="yr">'+d.year+'</span>':'')+esc(d.title)+'</a>';
       });
       out += '</div></details>';
@@ -62,7 +63,7 @@
 
   // reader font size
   var size = parseInt(localStorage.getItem('fondgp-size') || '0', 10);
-  function applySize(){ document.documentElement.style.setProperty('--read', (16.5 + size) + 'px'); }
+  function applySize(){ document.documentElement.style.setProperty('--read', (17 + size) + 'px'); }
   applySize();
   var plus = document.getElementById('fzPlus'), minus = document.getElementById('fzMinus');
   if (plus) plus.addEventListener('click', function(){
@@ -131,5 +132,76 @@
     if (form) form.addEventListener('submit', function(e){ e.preventDefault(); run(); });
     if (q.value) run();
   }
+
+  // live filter of the sidebar list (keeps Enter = full-text search page)
+  var qi = document.getElementById('q');
+  if (qi) {
+    var sections = [].slice.call(sb.querySelectorAll('details'));
+    qi.addEventListener('input', function(){
+      var term = qi.value.trim().toLowerCase();
+      var docs = [].slice.call(sb.querySelectorAll('.doc'));
+      var grps = [].slice.call(sb.querySelectorAll('.grp'));
+      if (!term) {
+        docs.forEach(function(d){ d.style.display = ''; });
+        grps.forEach(function(g){ g.style.display = ''; });
+        return;
+      }
+      sections.forEach(function(s){ s.open = true; });
+      grps.forEach(function(g){ g.style.display = 'none'; });
+      docs.forEach(function(d){
+        var hit = (d.dataset.s || d.textContent.toLowerCase()).indexOf(term) >= 0;
+        d.style.display = hit ? '' : 'none';
+      });
+    });
+  }
+
+  // lightbox for article images
+  var lb = document.getElementById('lb'), lbImg = document.getElementById('lbImg'),
+      lbOpen = document.getElementById('lbOpen'), lbCap = document.getElementById('lbCap');
+  if (lb && lbImg) {
+    var lastFocus = null;
+    function openLb(src, alt, caption){
+      lastFocus = document.activeElement;
+      lbImg.src = src; lbImg.alt = alt || '';
+      lbOpen.href = src;
+      lbCap.textContent = caption || '';
+      lb.classList.add('on'); lb.setAttribute('aria-hidden','false');
+      document.body.style.overflow = 'hidden';
+    }
+    function closeLb(){
+      lb.classList.remove('on'); lb.setAttribute('aria-hidden','true');
+      document.body.style.overflow = '';
+      if (lastFocus && lastFocus.focus) lastFocus.focus();
+    }
+    document.addEventListener('click', function(e){
+      var im = (e.target.closest ? e.target.closest('.article img') : null);
+      if (im) { e.preventDefault();
+        var fig = im.closest('figure');
+        var cap = fig && fig.querySelector('figcaption');
+        openLb(im.currentSrc || im.src, im.alt, cap ? cap.textContent : '');
+        return; }
+      if (e.target === lb || e.target.id === 'lbClose') closeLb();
+    });
+    document.addEventListener('keydown', function(e){
+      if (e.key === 'Escape' && lb.classList.contains('on')) closeLb(); });
+  }
+
+  // copy page link
+  var cp = document.getElementById('copyLink');
+  if (cp) cp.addEventListener('click', function(){
+    var url = location.origin + location.pathname;
+    function done(){ cp.textContent = 'Ссылка скопирована'; cp.classList.add('copied');
+      setTimeout(function(){ cp.textContent = 'Скопировать ссылку'; cp.classList.remove('copied'); }, 1800); }
+    function fallback(){
+      var t = document.createElement('textarea'); t.value = url;
+      t.style.position = 'fixed'; t.style.opacity = '0';
+      document.body.appendChild(t); t.select();
+      try { document.execCommand('copy'); done(); } catch(err) { cp.textContent = url; }
+      document.body.removeChild(t);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, fallback);
+    else fallback();
+  });
+
   render();
 })();

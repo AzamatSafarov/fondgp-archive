@@ -26,12 +26,14 @@
     <button class="tool burger" id="burger" aria-label="Разделы">☰</button>
     <div class="crumb"><a href="/">Фонд Г.П. Щедровицкого</a> · <a href="/s/books.html">Книги Фонда</a> · <span>Список изданных книг</span></div>
     <div class="tools">
+      <a class="tool" href="https://web.archive.org/web/20180513121134/http://www.fondgp.ru/books/list" target="_blank" rel="noopener">Оригинал ↗</a>
       <button class="tool" id="fzMinus" title="Меньше шрифт">A−</button>
       <button class="tool" id="fzPlus" title="Больше шрифт">A+</button>
     </div>
   </div>
 
 <div class="wrap read">
+<div class="paper">
 <div class="doc-head">
 <div class="chips"><span class="chip k">книга</span><span class="chip">Книги Фонда</span></div>
 <h1>Список изданных книг</h1>
@@ -80,8 +82,10 @@
 <li><b>«Я всегда был идеалистом».</b> Г. П. Щедровицкий. Текст, составивший содержание данной книги — по сути дела, воспоминания — был произнесен Г. П. Щедровицким и записан на магнитофон более двадцати лет назад. 
 </li><li><strong>«Организационно-деятельностные игры. ОДИ-1»</strong>. Редакторы-составители — А. А. Пископпель., В. Р. Рокитянский, Л. П. Щедровицкий. В книгу включены тексты, отражающие ход подготовки, организации и проведения особого события коллективной мыследеятельности (Новая Утка, 1979), положившего начало оформлению и развитию методологии, теории и игротехнической практики организационно-деятельностных игр.</li></ul></div></body></html>
 </div>
+</div>
 <div class="doc-foot">
 <a class="btn" href="/md/spisok-izdannykh-knig.md" download>↓ Markdown</a>
+<button class="btn" id="copyLink" type="button">Скопировать ссылку</button>
 <a class="btn" href="https://web.archive.org/web/20180513121134/http://www.fondgp.ru/books/list" target="_blank" rel="noopener">Оригинал в Wayback</a>
 <a class="btn" href="/s/books.html">← Книги Фонда</a>
 </div>
@@ -97,6 +101,12 @@
 </div>
   
 </div>
+</div>
+<div class="lb" id="lb" aria-hidden="true">
+  <button class="lb-x" id="lbClose" aria-label="Закрыть">✕</button>
+  <img id="lbImg" alt="">
+  <div class="lb-bar"><a id="lbOpen" href="#" target="_blank" rel="noopener">Открыть оригинал ↗</a>
+  <span id="lbCap"></span></div>
 </div>
 <script src="/assets/data.js"></script>
 <script src="/assets/app.js"></script>

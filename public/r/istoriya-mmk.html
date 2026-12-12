@@ -26,12 +26,14 @@
     <button class="tool burger" id="burger" aria-label="Разделы">☰</button>
     <div class="crumb"><a href="/">Фонд Г.П. Щедровицкого</a> · <a href="/s/mmk.html">Тексты участников ММК</a> · <span>История ММК</span></div>
     <div class="tools">
+      <a class="tool" href="https://web.archive.org/web/20190828210026/http://www.fondgp.ru/old/mmk/chistory" target="_blank" rel="noopener">Оригинал ↗</a>
       <button class="tool" id="fzMinus" title="Меньше шрифт">A−</button>
       <button class="tool" id="fzPlus" title="Больше шрифт">A+</button>
     </div>
   </div>
 
 <div class="wrap read">
+<div class="paper">
 <div class="doc-head">
 <div class="chips"><span class="chip k">текст</span><span class="chip">Тексты участников ММК</span></div>
 <h1>История ММК</h1>
@@ -56,8 +58,10 @@
 <li><i>Зиновьев А.А. </i><a href="http://old.circleplus.ru/kentavr/TEXTS/004ZIN.ZIP" rel="noopener noreferrer" target="_blank">В преддверии рая (главы из книги)</a> // Кентавр. 1991. №2;</li>
 </ul></div></body></html>
 </div>
+</div>
 <div class="doc-foot">
 <a class="btn" href="/md/istoriya-mmk.md" download>↓ Markdown</a>
+<button class="btn" id="copyLink" type="button">Скопировать ссылку</button>
 <a class="btn" href="https://web.archive.org/web/20190828210026/http://www.fondgp.ru/old/mmk/chistory" target="_blank" rel="noopener">Оригинал в Wayback</a>
 <a class="btn" href="/s/mmk.html">← Тексты участников ММК</a>
 </div>
@@ -73,6 +77,12 @@
 </div>
   
 </div>
+</div>
+<div class="lb" id="lb" aria-hidden="true">
+  <button class="lb-x" id="lbClose" aria-label="Закрыть">✕</button>
+  <img id="lbImg" alt="">
+  <div class="lb-bar"><a id="lbOpen" href="#" target="_blank" rel="noopener">Открыть оригинал ↗</a>
+  <span id="lbCap"></span></div>
 </div>
 <script src="/assets/data.js"></script>
 <script src="/assets/app.js"></script>
