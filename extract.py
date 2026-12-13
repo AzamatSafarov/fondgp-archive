@@ -207,8 +207,8 @@ def main():
     stage2 = list(bytitle.values())
 
     # ---------- filter ----------
-    MIN = dict(works=900, int=900, chteniya=900, mmk=700, personalia=200, news=250,
-               seminars=400, books=400, biblio=400, other=800)
+    MIN = dict(works=80, int=900, chteniya=90, mmk=700, personalia=200, news=40,
+               seminars=120, books=25, biblio=40, other=80)
     kept, dropped = [], []
     for r in stage2:
         lim = MIN.get(r['section'], 800)

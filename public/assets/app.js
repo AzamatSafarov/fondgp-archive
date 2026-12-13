@@ -83,7 +83,7 @@
       if (loading) return;
       loading = true;
       var s = document.createElement('script');
-      s.src = B + 'assets/search.js';
+      s.src = B + 'assets/search.js?v=' + (document.body.dataset.build || '');
       s.onload = function(){ idx = window.FONDSEARCH || []; cb(); };
       s.onerror = function(){ idx = []; cb(); };
       document.head.appendChild(s);

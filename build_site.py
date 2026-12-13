@@ -283,6 +283,7 @@ display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba
 .doc-meta{margin:20px 0 28px;padding:12px 16px;background:#F4F1EC;border:1px solid var(--border);
 border-radius:6px;font-size:12px;color:var(--muted);line-height:1.7;overflow-wrap:anywhere}
 .doc-meta b{color:var(--text2);font-weight:600}
+.doc-meta .src{font-family:var(--mono);font-size:11px}
 .doc-meta a{text-decoration:underline}
 .article{font-family:var(--serif);font-size:var(--read,17px);line-height:1.78;color:#1c1a18;overflow-wrap:break-word}
 .article p{margin:0 0 1.05em}
@@ -321,6 +322,7 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var
 .article table{border-collapse:collapse;margin:1.4em 0;font-size:.93em;display:block;overflow-x:auto;max-width:100%}
 .article td,.article th{border:1px solid var(--border);padding:6px 9px;vertical-align:top}
 .article a{text-decoration:underline;text-decoration-color:rgba(139,111,71,.4)}
+.article a[data-wb]::after{content:"↗";font-size:.62em;vertical-align:super;color:var(--accent2);margin-left:1px}
 .article sup{font-size:.72em}
 .article center{display:block;text-align:center}
 .docnav{display:flex;gap:12px;align-items:center;margin-top:22px;padding-top:16px;border-top:1px solid var(--borderL)}
@@ -459,7 +461,7 @@ JS = r"""
       if (loading) return;
       loading = true;
       var s = document.createElement('script');
-      s.src = B + 'assets/search.js';
+      s.src = B + 'assets/search.js?v=' + (document.body.dataset.build || '');
       s.onload = function(){ idx = window.FONDSEARCH || []; cb(); };
       s.onerror = function(){ idx = []; cb(); };
       document.head.appendChild(s);
@@ -602,6 +604,7 @@ NOSCRIPT = ''.join(f'<a class="doc" href="/s/{s["key"]}.html">{s["name"]}</a>' f
 
 
 SITE = 'https://azamatsafarov.github.io/fondgp-archive'
+BUILD_ID = str(int(__import__('time').time()))[-6:]
 SITE_NAME = 'Фонд Г.П. Щедровицкого — архив fondgp.ru'
 
 
@@ -644,10 +647,10 @@ def head(title, crumb_html, extra='', doc_slug='', orig_url='', base='',
 <meta name="twitter:title" content="{ESC(title)}">
 <meta name="twitter:description" content="{ESC(desc)}">
 <meta name="twitter:image" content="{ESC(img)}">
-{ld}<link rel="stylesheet" href="/assets/style.css">
+{ld}<link rel="stylesheet" href="/assets/style.css?v={BUILD_ID}">
 {extra}
 </head>
-<body data-doc="{doc_slug}" data-base="{base}">
+<body data-doc="{doc_slug}" data-base="{base}" data-build="{BUILD_ID}">
 <div class="app">
 <aside class="sidebar" id="sidebar">
   <div class="sb-head">
@@ -683,8 +686,8 @@ def tail(foot=''):
   <div class="lb-bar"><a id="lbOpen" href="#" target="_blank" rel="noopener">Открыть оригинал ↗</a>
   <span id="lbCap"></span></div>
 </div>
-<script src="/assets/data.js"></script>
-<script src="/assets/app.js"></script>
+<script src="/assets/data.js?v={BUILD_ID}"></script>
+<script src="/assets/app.js?v={BUILD_ID}"></script>
 </body>
 </html>
 """
@@ -725,6 +728,12 @@ def build():
     figures = 0
     for d in docs:
         d['html'] = re.sub(r'/r/([a-z0-9\-]+)\.html', fix_links, d['html'])
+        d['html'] = re.sub(
+            r'href="(https?://(?:www\.)?fondgp\.(?:ru|org)/[^"]*)"',
+            lambda m: (m.group(0) if 'web.archive.org' in m.group(1) else
+                       'href="https://web.archive.org/web/2018/' + m.group(1).replace('&', '&amp;') +
+                       '" target="_blank" rel="noopener" title="Страница в Wayback Machine" data-wb="1"'),
+            d['html'])
         d['html'], removed = strip_spacers(d['html'])
         spacers += removed
         d['html'], figs = wrap_figures(d['html'])
@@ -962,7 +971,7 @@ Wayback Machine и дата снимка. Текст приведён в том 
         prv = docs[i - 1] if i > 0 and docs[i - 1]['section'] == d['section'] else None
         crumb = (f'<a href="/">Фонд Г.П. Щедровицкого</a> · '
                  f'<a href="/s/{sec["key"]}.html">{ESC(sec["name"])}</a> · <span>{ESC(d["title"])}</span>')
-        meta_rows = [f'<b>Источник:</b> <a href="{ESC(d["src_url"])}" target="_blank" rel="noopener">{ESC(d["src_url"])}</a>']
+        meta_rows = [f'<b>Источник:</b> <span class="src">{ESC(d["src_url"])}</span>']
         if d['wayback']:
             ts = re.search(r'/web/(\d{14})/', d['wayback'])
             date = f" (снимок {ts.group(1)[6:8]}.{ts.group(1)[4:6]}.{ts.group(1)[:4]})" if ts else ''
@@ -1101,6 +1110,8 @@ Wayback Machine и дата снимка. Текст приведён в том 
                   % (loc.replace('&', '&amp;'), f'<lastmod>{mod}</lastmod>' if mod else ''))
     sm.append('</urlset>')
     open(os.path.join(PUB, 'sitemap.xml'), 'w', encoding='utf-8').write('\n'.join(sm))
+
+    open(os.path.join(PUB, '.nojekyll'), 'w', encoding='utf-8').write('')
 
     open(os.path.join(PUB, 'robots.txt'), 'w', encoding='utf-8').write(
         'User-agent: *\nAllow: /\n\nSitemap: %s/sitemap.xml\n' % SITE)
