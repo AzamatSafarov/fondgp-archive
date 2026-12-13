@@ -601,15 +601,50 @@ JS = r"""
 NOSCRIPT = ''.join(f'<a class="doc" href="/s/{s["key"]}.html">{s["name"]}</a>' for s in SECTIONS)
 
 
-def head(title, crumb_html, extra='', doc_slug='', orig_url='', base=''):
+SITE = 'https://fondgp-archive.vercel.app'
+SITE_NAME = 'Фонд Г.П. Щедровицкого — архив fondgp.ru'
+
+
+def clean_desc(text, limit=160):
+    t = re.sub(r'\s+', ' ', text or '').strip()
+    t = re.sub(r'^[«"”\'\-–—\s]+', '', t)
+    if len(t) <= limit:
+        return t
+    cut = t[:limit].rsplit(' ', 1)[0].rstrip(' ,.;:—-')
+    return cut + '…'
+
+
+def head(title, crumb_html, extra='', doc_slug='', orig_url='', base='',
+         desc='', path='/', page_type='website', jsonld=None, noindex=False, image=None, lang='ru'):
+    desc = clean_desc(desc) or 'Архив сайта Фонда Г.П. Щедровицкого (fondgp.ru): тексты, персоналии ММК, Чтения, семинары.'
+    canonical = SITE + path
+    img = SITE + (image or '/assets/social-card.png')
+    ld = ''
+    if jsonld:
+        for obj in jsonld:
+            ld += '<script type="application/ld+json">' + json.dumps(obj, ensure_ascii=False) + '</script>\n'
+    robots = 'noindex,follow' if noindex else 'index,follow,max-image-preview:large,max-snippet:-1'
     return f"""<!DOCTYPE html>
-<html lang="ru">
+<html lang="{lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{ESC(title)}</title>
-<meta name="description" content="Архив сайта Фонда Г.П. Щедровицкого (fondgp.ru): тексты, персоналии ММК, Чтения, семинары.">
-<link rel="stylesheet" href="/assets/style.css">
+<meta name="description" content="{ESC(desc)}">
+<meta name="robots" content="{robots}">
+<link rel="canonical" href="{ESC(canonical)}">
+<meta property="og:site_name" content="{ESC(SITE_NAME)}">
+<meta property="og:type" content="{page_type}">
+<meta property="og:locale" content="{'ru_RU' if lang == 'ru' else 'en_US'}">
+<meta property="og:title" content="{ESC(title)}">
+<meta property="og:description" content="{ESC(desc)}">
+<meta property="og:url" content="{ESC(canonical)}">
+<meta property="og:image" content="{ESC(img)}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{ESC(title)}">
+<meta name="twitter:description" content="{ESC(desc)}">
+<meta name="twitter:image" content="{ESC(img)}">
+{ld}<link rel="stylesheet" href="/assets/style.css">
 {extra}
 </head>
 <body data-doc="{doc_slug}" data-base="{base}">
@@ -777,7 +812,17 @@ def build():
 <p>{ESC(s['note'])}</p><div class="n">{n} {'документ' if n % 10 == 1 and n % 100 != 11 else 'документов'}</div></a>"""
 
     crumb = '<a href="/">Фонд Г.П. Щедровицкого</a> · <span>Архив fondgp.ru</span>'
-    landing = head('Фонд Г.П. Щедровицкого — архив сайта fondgp.ru', crumb) + f"""
+    ld_site = [{
+        "@context": "https://schema.org", "@type": "WebSite",
+        "name": "Фонд Г.П. Щедровицкого — архив fondgp.ru",
+        "alternateName": "Архив Московского методологического кружка",
+        "url": SITE + "/", "inLanguage": "ru",
+        "description": f"Частичный архив сайта fondgp.ru (1999–2019): {stats['docs']} документов — тексты Г.П. Щедровицкого и участников ММК, персоналии, Чтения, семинары, книги, новости.",
+        "publisher": {"@type": "Organization", "name": "Фонд Г.П. Щедровицкого (архив)"},
+    }]
+    landing = head('Фонд Г.П. Щедровицкого — архив сайта fondgp.ru', crumb,
+                   desc=f"Архив сайта fondgp.ru: {stats['docs']} документов — работы Г.П. Щедровицкого, тексты участников Московского методологического кружка, {stats['people']} биографий, материалы Чтений и семинаров.",
+                   path='/', jsonld=ld_site) + f"""
 <div class="wrap">
 <div class="hero">
 <h1>Фонд Г.П. Щедровицкого</h1>
@@ -804,7 +849,11 @@ def build():
 
     # ---- about ----
     about = head('Об архиве — Фонд Г.П. Щедровицкого',
-                 '<a href="/">Фонд Г.П. Щедровицкого</a> · <span>Об архиве</span>') + f"""
+                 '<a href="/">Фонд Г.П. Щедровицкого</a> · <span>Об архиве</span>',
+                 desc='Как устроен архив fondgp.ru: откуда взяты тексты, что утрачено, как проверить цитаты по снимкам Wayback Machine.',
+                 path='/about.html', page_type='article',
+                 jsonld=[{"@context": "https://schema.org", "@type": "AboutPage",
+                          "name": "Об архиве fondgp.ru", "url": SITE + "/about.html", "inLanguage": "ru"}]) + f"""
 <div class="wrap">
 <div class="page-head"><h1>Об архиве</h1></div>
 <div class="article">
@@ -875,8 +924,15 @@ Wayback Machine и дата снимка. Текст приведён в том 
                 items_html += f'<div class="item with-av">{av}<div class="it-body">{link}</div></div>'
             else:
                 items_html += f'<div class="item">{link}</div>'
+        sec_url = f'/s/{s["key"]}.html'
         page = head(f"{s['name']} — Фонд Г.П. Щедровицкого",
-                    f'<a href="/">Фонд Г.П. Щедровицкого</a> · <span>{ESC(s["name"])}</span>', base='..') + f"""
+                    f'<a href="/">Фонд Г.П. Щедровицкого</a> · <span>{ESC(s["name"])}</span>', base='..',
+                    desc=f"{s['note']} Всего {len(ds)} документов.",
+                    path=sec_url, page_type='website',
+                    jsonld=[{"@context": "https://schema.org", "@type": "CollectionPage",
+                             "name": s['name'], "url": SITE + sec_url, "inLanguage": "ru",
+                             "description": s['note'],
+                             "isPartOf": {"@type": "WebSite", "name": SITE_NAME, "url": SITE + "/"}}]) + f"""
 <div class="wrap">
 <div class="page-head"><h1>{ESC(s['name'])}</h1><p>{ESC(s['note'])} Всего {len(ds)} документов.</p></div>
 <div class="index">{items_html}</div>
@@ -887,7 +943,8 @@ Wayback Machine и дата снимка. Текст приведён в том 
 
     # ---- search page ----
     sp = head('Поиск — Фонд Г.П. Щедровицкого',
-              '<a href="/">Фонд Г.П. Щедровицкого</a> · <span>Поиск</span>') + f"""
+              '<a href="/">Фонд Г.П. Щедровицкого</a> · <span>Поиск</span>',
+              desc='Поиск по полным текстам архива fondgp.ru.', path='/search.html', noindex=True) + f"""
 <div class="wrap">
 <div class="page-head"><h1>Поиск</h1><p>Поиск по заголовкам, авторам и полным текстам архива.</p></div>
 <div id="results"></div>
@@ -946,7 +1003,45 @@ Wayback Machine и дата снимка. Текст приведён в том 
             nav += (f'<a class="btn" href="/r/{nxt["slug"]}.html" style="margin-left:auto;text-align:right">{ESC(nxt["title"][:60])} →</a>'
                     if nxt else '<span></span>')
             nav += '</div>'
-        page = head(d['title'], crumb, doc_slug=d['slug'], orig_url=d['wayback'] or d['src_url'], base='..') + f"""
+        # --- SEO: описание, тип, структурированные данные ---
+        TYPE = dict(personalia='Person', books='Book', news='NewsArticle')
+        ld_type = TYPE.get(d['section'], 'ScholarlyArticle')
+        lang = 'en' if (sum(1 for ch in d['plain'][:400] if ch.isascii() and ch.isalpha()) >
+                        sum(1 for ch in d['plain'][:400] if not ch.isascii() and ch.isalpha())) else 'ru'
+        desc_src = d['plain'][:400]
+        if d['author'] and d['author'] not in desc_src:
+            desc_src = d['author'] + '. ' + desc_src
+        ts = re.search(r'/web/(\d{14})/', d['wayback'] or '')
+        pub = f"{ts.group(1)[:4]}-{ts.group(1)[4:6]}-{ts.group(1)[6:8]}" if ts else None
+        person_img = PEOPLE.get(d['title'], {}).get('img') if d['section'] == 'personalia' else None
+        if ld_type == 'Person':
+            obj = {"@context": "https://schema.org", "@type": "Person", "name": d['title'],
+                   "url": SITE + '/r/' + d['slug'] + '.html', "inLanguage": 'ru',
+                   "description": clean_desc(desc_src, 300)}
+            if person_img:
+                obj["image"] = SITE + person_img
+        else:
+            obj = {"@context": "https://schema.org", "@type": ld_type,
+                   "headline": d['title'], "name": d['title'],
+                   "url": SITE + '/r/' + d['slug'] + '.html',
+                   "inLanguage": lang, "description": clean_desc(desc_src, 300),
+                   "isPartOf": {"@type": "CollectionPage", "name": sec['name'],
+                                "url": SITE + '/s/' + sec['key'] + '.html'}}
+            if d['author']:
+                obj["author"] = {"@type": "Person", "name": d['author']}
+            if pub:
+                obj["datePublished"] = pub
+                obj["dateModified"] = pub
+            if d['imgs']:
+                obj["image"] = SITE + d['imgs'][0]
+        crumbs = {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "Архив фонда", "item": SITE + "/"},
+            {"@type": "ListItem", "position": 2, "name": sec['name'], "item": SITE + '/s/' + sec['key'] + '.html'},
+            {"@type": "ListItem", "position": 3, "name": d['title'], "item": SITE + '/r/' + d['slug'] + '.html'}]}
+        page = head(d['title'], crumb, doc_slug=d['slug'], orig_url=d['wayback'] or d['src_url'], base='..',
+                    desc=desc_src, path='/r/' + d['slug'] + '.html',
+                    page_type='article' if ld_type != 'Person' else 'profile',
+                    jsonld=[obj, crumbs], image=person_img, lang=lang) + f"""
 <div class="wrap read">
 <div class="paper">
 <div class="doc-head">
@@ -976,7 +1071,8 @@ Wayback Machine и дата снимка. Текст приведён в том 
 
     # ---- 404 ----
     nf = head('Страница не найдена — Фонд Г.П. Щедровицкого',
-              '<a href="/">Фонд Г.П. Щедровицкого</a> · <span>404</span>') + """
+              '<a href="/">Фонд Г.П. Щедровицкого</a> · <span>404</span>',
+              desc='Страница не найдена.', path='/404.html', noindex=True) + """
 <div class="wrap read">
 <div class="page-head"><h1>Страница не найдена</h1>
 <p>Такой страницы в архиве нет — возможно, она не сохранилась в Wayback Machine
@@ -986,6 +1082,50 @@ Wayback Machine и дата снимка. Текст приведён в том 
 </div>
 """ + tail()
     open(os.path.join(PUB, '404.html'), 'w', encoding='utf-8').write(localize(nf, ''))
+
+    # ---- sitemap + robots + social card ----
+    def iso(doc):
+        ts = re.search(r'/web/(\d{14})/', doc.get('wayback') or '')
+        return f"{ts.group(1)[:4]}-{ts.group(1)[4:6]}-{ts.group(1)[6:8]}" if ts else ''
+
+    urls = [(SITE + '/', ''), (SITE + '/about.html', '')]
+    for sec_key in [x['key'] for x in SECTIONS]:
+        if any(d['section'] == sec_key for d in docs):
+            urls.append((SITE + f'/s/{sec_key}.html', ''))
+    for d in docs:
+        urls.append((SITE + f'/r/{d["slug"]}.html', iso(d)))
+    sm = ['<?xml version="1.0" encoding="UTF-8"?>',
+          '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+    for loc, mod in urls:
+        sm.append('  <url><loc>%s</loc>%s<changefreq>monthly</changefreq></url>'
+                  % (loc.replace('&', '&amp;'), f'<lastmod>{mod}</lastmod>' if mod else ''))
+    sm.append('</urlset>')
+    open(os.path.join(PUB, 'sitemap.xml'), 'w', encoding='utf-8').write('\n'.join(sm))
+
+    open(os.path.join(PUB, 'robots.txt'), 'w', encoding='utf-8').write(
+        'User-agent: *\nAllow: /\n\nSitemap: %s/sitemap.xml\n' % SITE)
+
+    try:
+        from PIL import Image, ImageDraw, ImageFont
+        W, H = 1200, 630
+        card = Image.new('RGB', (W, H), '#F9F8F6')
+        dr = ImageDraw.Draw(card)
+        dr.rectangle([0, 0, W, 10], fill='#8B6F47')
+        f_phi = ImageFont.truetype('C:/Windows/Fonts/georgia.ttf', 150)
+        f_h = ImageFont.truetype('C:/Windows/Fonts/georgia.ttf', 62)
+        f_s = ImageFont.truetype('C:/Windows/Fonts/segoeui.ttf', 30)
+        dr.text((84, 96), 'Φ', font=f_phi, fill='#8B6F47')
+        dr.text((84, 268), 'Фонд Г.П. Щедровицкого', font=f_h, fill='#1A1A1A')
+        dr.text((84, 352), 'Архив сайта fondgp.ru · 1999–2019', font=f_s, fill='#5F5A54')
+        line2 = (f"{stats['docs']} документов · {stats['people']} биографий · "
+                 f"{stats['chars'] / 1e6:.1f} млн знаков".replace('.', ','))
+        dr.text((84, 430), line2, font=f_s, fill='#3A3632')
+        dr.text((84, 520), 'Тексты ММК, Чтения, семинары, персоналии', font=f_s, fill='#8B6F47')
+        card.save(os.path.join(PUB, 'assets', 'social-card.png'), 'PNG')
+    except Exception as e:
+        print('social card skipped:', e)
+
+    print('sitemap urls:', len(urls))
 
     # ---- vercel config ----
     open(os.path.join(HERE, 'vercel.json'), 'w', encoding='utf-8').write(json.dumps({
