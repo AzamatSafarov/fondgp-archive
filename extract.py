@@ -228,17 +228,23 @@ def main():
             out.append(table.get(ch, ch if (ch.isalnum() and ch.isascii()) else '-'))
         return re.sub(r'-+', '-', ''.join(out)).strip('-')
 
+    reg_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'slug_registry.json')
+    registry = json.load(open(reg_path, encoding='utf-8')) if os.path.exists(reg_path) else {}
     used = {}
     for r in kept:
-        base = translit(r['title'])[:55].strip('-') or 'doc'
-        base = base.lower()
-        slug = base
-        if slug in used:
-            slug = f"{base}-{r['hash'][:4]}"
-        if slug in used:
-            slug = f"{base}-{r['hash'][:8]}"
+        slug = registry.get(r['path'])
+        if not slug or slug in used:
+            base = translit(r['title'])[:55].strip('-') or 'doc'
+            base = base.lower()
+            slug = base
+            if slug in used:
+                slug = f"{base}-{r['hash'][:4]}"
+            if slug in used:
+                slug = f"{base}-{r['hash'][:8]}"
+            registry[r['path']] = slug
         used[slug] = 1
         r['slug'] = slug
+    json.dump(dict(sorted(registry.items())), open(reg_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=0)
 
     path_to_slug = {}
     for r in kept:
