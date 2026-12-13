@@ -601,7 +601,7 @@ JS = r"""
 NOSCRIPT = ''.join(f'<a class="doc" href="/s/{s["key"]}.html">{s["name"]}</a>' for s in SECTIONS)
 
 
-SITE = 'https://fondgp-archive.vercel.app'
+SITE = 'https://azamatsafarov.github.io/fondgp-archive'
 SITE_NAME = 'Фонд Г.П. Щедровицкого — архив fondgp.ru'
 
 

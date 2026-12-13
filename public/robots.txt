@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://fondgp-archive.vercel.app/sitemap.xml
+Sitemap: https://azamatsafarov.github.io/fondgp-archive/sitemap.xml
