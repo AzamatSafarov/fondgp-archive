@@ -620,6 +620,8 @@ def clean_desc(text, limit=160):
 def head(title, crumb_html, extra='', doc_slug='', orig_url='', base='',
          desc='', path='/', page_type='website', jsonld=None, noindex=False, image=None, lang='ru'):
     desc = clean_desc(desc) or 'Архив сайта Фонда Г.П. Щедровицкого (fondgp.ru): тексты, персоналии ММК, Чтения, семинары.'
+    if len(desc) < 60:
+        desc = (desc.rstrip(' .') + '. Архив Фонда Г.П. Щедровицкого, fondgp.ru.')
     canonical = SITE + path
     img = SITE + (image or '/assets/social-card.png')
     ld = ''
