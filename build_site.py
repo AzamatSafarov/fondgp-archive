@@ -604,6 +604,10 @@ NOSCRIPT = ''.join(f'<a class="doc" href="/s/{s["key"]}.html">{s["name"]}</a>' f
 
 
 SITE = 'https://azamatsafarov.github.io/fondgp-archive'
+# Коды подтверждения владения для поисковых консолей (вставляются в <head> каждой страницы)
+VERIFY_TAGS = [
+    '<meta name="google-site-verification" content="FP458uV-foEaA6diwWaH0WV5c_RrpsQ8xfiNvcbLp6I" />',
+]
 BUILD_ID = str(int(__import__('time').time()))[-6:]
 SITE_NAME = 'Фонд Г.П. Щедровицкого — архив fondgp.ru'
 
@@ -615,6 +619,9 @@ def clean_desc(text, limit=160):
         return t
     cut = t[:limit].rsplit(' ', 1)[0].rstrip(' ,.;:—-')
     return cut + '…'
+
+
+VERIFY_HTML = ''.join(t + '\n' for t in VERIFY_TAGS)
 
 
 def head(title, crumb_html, extra='', doc_slug='', orig_url='', base='',
@@ -637,7 +644,7 @@ def head(title, crumb_html, extra='', doc_slug='', orig_url='', base='',
 <html lang="{lang}">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+{VERIFY_HTML}<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{ESC(seo_title)}</title>
 <meta name="description" content="{ESC(desc)}">
 <meta name="robots" content="{robots}">
