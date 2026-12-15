@@ -728,6 +728,8 @@ def build():
     figures = 0
     for d in docs:
         d['html'] = re.sub(r'/r/([a-z0-9\-]+)\.html', fix_links, d['html'])
+        # мусорные ссылки на локальные файлы автора документа
+        d['html'] = re.sub(r'<a\b[^>]*href="file:[^"]*"[^>]*>(.*?)</a>', r'\1', d['html'], flags=re.S | re.I)
         d['html'] = re.sub(
             r'href="(https?://(?:www\.)?fondgp\.(?:ru|org)/[^"]*)"',
             lambda m: (m.group(0) if 'web.archive.org' in m.group(1) else
