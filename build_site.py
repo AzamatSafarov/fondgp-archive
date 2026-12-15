@@ -935,7 +935,7 @@ Wayback Machine и дата снимка. Текст приведён в том 
                 items_html += f'<div class="item">{link}</div>'
         sec_url = f'/s/{s["key"]}.html'
         page = head(f"{s['name']} — Фонд Г.П. Щедровицкого",
-                    f'<a href="/">Фонд Г.П. Щедровицкого</a> · <span>{ESC(s["name"])}</span>', base='..',
+                    f'<a href="/">Фонд Г.П. Щедровицкого</a> · <span>{ESC(s["name"])}</span>', base='../',
                     desc=f"{s['note']} Всего {len(ds)} документов.",
                     path=sec_url, page_type='website',
                     jsonld=[{"@context": "https://schema.org", "@type": "CollectionPage",
@@ -1047,7 +1047,7 @@ Wayback Machine и дата снимка. Текст приведён в том 
             {"@type": "ListItem", "position": 1, "name": "Архив фонда", "item": SITE + "/"},
             {"@type": "ListItem", "position": 2, "name": sec['name'], "item": SITE + '/s/' + sec['key'] + '.html'},
             {"@type": "ListItem", "position": 3, "name": d['title'], "item": SITE + '/r/' + d['slug'] + '.html'}]}
-        page = head(d['title'], crumb, doc_slug=d['slug'], orig_url=d['wayback'] or d['src_url'], base='..',
+        page = head(d['title'], crumb, doc_slug=d['slug'], orig_url=d['wayback'] or d['src_url'], base='../',
                     desc=desc_src, path='/r/' + d['slug'] + '.html',
                     page_type='article' if ld_type != 'Person' else 'profile',
                     jsonld=[obj, crumbs], image=person_img, lang=lang) + f"""
@@ -1090,7 +1090,7 @@ Wayback Machine и дата снимка. Текст приведён в том 
 <a class="btn" href="/search.html" style="margin-left:8px">Поиск по архиву</a></p>
 </div>
 """ + tail()
-    open(os.path.join(PUB, '404.html'), 'w', encoding='utf-8').write(localize(nf, ''))
+    open(os.path.join(PUB, '404.html'), 'w', encoding='utf-8').write(localize(nf, SITE + '/'))
 
     # ---- sitemap + robots + social card ----
     def iso(doc):
