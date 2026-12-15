@@ -183,7 +183,7 @@ height:100vh;position:sticky;top:0;display:flex;flex-direction:column;flex-shrin
 .sb-head{padding:20px 18px 14px;border-bottom:1px solid var(--borderL)}
 .brand{display:flex;align-items:baseline;gap:8px;text-decoration:none;color:var(--text)}
 .brand .mark{font-family:var(--serif);font-size:22px;color:var(--accent);line-height:1}
-.brand h1{font-family:var(--serif);font-size:17px;font-weight:600;letter-spacing:.01em}
+.brand .bt{font-family:var(--serif);font-size:17px;font-weight:600;letter-spacing:.01em}
 .brand:hover{text-decoration:none}
 .sb-sub{font-size:11.5px;color:var(--muted);margin-top:5px;letter-spacing:.02em}
 .sb-search{padding:12px 18px 10px}
@@ -627,24 +627,30 @@ def head(title, crumb_html, extra='', doc_slug='', orig_url='', base='',
         for obj in jsonld:
             ld += '<script type="application/ld+json">' + json.dumps(obj, ensure_ascii=False) + '</script>\n'
     robots = 'noindex,follow' if noindex else 'index,follow,max-image-preview:large,max-snippet:-1'
+    # длинные заголовки обрезаем только в <title>/og:title — H1 на странице остаётся полным
+    seo_title = title
+    if len(seo_title) > 70:
+        seo_title = seo_title[:66].rsplit(' ', 1)[0].rstrip(' ,.;:—-') + '…'
     return f"""<!DOCTYPE html>
 <html lang="{lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{ESC(title)}</title>
+<title>{ESC(seo_title)}</title>
 <meta name="description" content="{ESC(desc)}">
 <meta name="robots" content="{robots}">
 <link rel="canonical" href="{ESC(canonical)}">
 <meta property="og:site_name" content="{ESC(SITE_NAME)}">
 <meta property="og:type" content="{page_type}">
 <meta property="og:locale" content="{'ru_RU' if lang == 'ru' else 'en_US'}">
-<meta property="og:title" content="{ESC(title)}">
+<meta property="og:title" content="{ESC(seo_title)}">
 <meta property="og:description" content="{ESC(desc)}">
 <meta property="og:url" content="{ESC(canonical)}">
 <meta property="og:image" content="{ESC(img)}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="{ESC(title)}">
+<meta name="twitter:title" content="{ESC(seo_title)}">
 <meta name="twitter:description" content="{ESC(desc)}">
 <meta name="twitter:image" content="{ESC(img)}">
 {ld}<link rel="stylesheet" href="/assets/style.css?v={BUILD_ID}">
@@ -654,7 +660,7 @@ def head(title, crumb_html, extra='', doc_slug='', orig_url='', base='',
 <div class="app">
 <aside class="sidebar" id="sidebar">
   <div class="sb-head">
-    <a class="brand" href="/"><span class="mark">Φ</span><h1>Фонд Г.П. Щедровицкого</h1></a>
+    <a class="brand" href="/"><span class="mark">Φ</span><div class="bt">Фонд Г.П. Щедровицкого</div></a>
     <div class="sb-sub">Архив сайта fondgp.ru · 1999–2019</div>
   </div>
   <form class="sb-search" id="sbSearch" action="/search.html" method="get">
