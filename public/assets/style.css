@@ -158,6 +158,14 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var
 .article a[data-wb]::after{content:"↗";font-size:.62em;vertical-align:super;color:var(--accent2);margin-left:1px}
 .article sup{font-size:.72em}
 .article center{display:block;text-align:center}
+.bib{list-style:none;margin:8px 0 0;padding:0}
+.bib li{display:grid;grid-template-columns:46px 1fr auto;gap:12px;align-items:baseline;
+padding:11px 0;border-bottom:1px solid var(--borderL)}
+.bib-num{font-family:var(--mono);font-size:11px;color:var(--faint);text-align:right}
+.bib-txt{font-size:14.5px;line-height:1.5;color:var(--text2)}
+.bib-link{font-size:12px;white-space:nowrap;text-decoration:underline;color:var(--accent)}
+.bib-link.muted{color:var(--muted);text-decoration:underline;text-decoration-style:dotted}
+@media (max-width:700px){.bib li{grid-template-columns:30px 1fr}.bib-link{grid-column:2}}
 .docnav{display:flex;gap:12px;align-items:center;margin-top:22px;padding-top:16px;border-top:1px solid var(--borderL)}
 .doc-foot{margin-top:56px;padding-top:18px;border-top:1px solid var(--border);display:flex;
 flex-wrap:wrap;gap:14px;font-size:12px;color:var(--muted);align-items:center}

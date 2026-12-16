@@ -325,6 +325,14 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var
 .article a[data-wb]::after{content:"↗";font-size:.62em;vertical-align:super;color:var(--accent2);margin-left:1px}
 .article sup{font-size:.72em}
 .article center{display:block;text-align:center}
+.bib{list-style:none;margin:8px 0 0;padding:0}
+.bib li{display:grid;grid-template-columns:46px 1fr auto;gap:12px;align-items:baseline;
+padding:11px 0;border-bottom:1px solid var(--borderL)}
+.bib-num{font-family:var(--mono);font-size:11px;color:var(--faint);text-align:right}
+.bib-txt{font-size:14.5px;line-height:1.5;color:var(--text2)}
+.bib-link{font-size:12px;white-space:nowrap;text-decoration:underline;color:var(--accent)}
+.bib-link.muted{color:var(--muted);text-decoration:underline;text-decoration-style:dotted}
+@media (max-width:700px){.bib li{grid-template-columns:30px 1fr}.bib-link{grid-column:2}}
 .docnav{display:flex;gap:12px;align-items:center;margin-top:22px;padding-top:16px;border-top:1px solid var(--borderL)}
 .doc-foot{margin-top:56px;padding-top:18px;border-top:1px solid var(--border);display:flex;
 flex-wrap:wrap;gap:14px;font-size:12px;color:var(--muted);align-items:center}
@@ -950,6 +958,8 @@ Wayback Machine и дата снимка. Текст приведён в том 
                 items_html += f'<div class="item with-av">{av}<div class="it-body">{link}</div></div>'
             else:
                 items_html += f'<div class="item">{link}</div>'
+        BIBLIO_LINK = (' <a href="/biblio-gp.html">Полная библиография — 201 публикация →</a>'
+                       if s['key'] == 'biblio' else '')
         sec_url = f'/s/{s["key"]}.html'
         page = head(f"{s['name']} — Фонд Г.П. Щедровицкого",
                     f'<a href="/">Фонд Г.П. Щедровицкого</a> · <span>{ESC(s["name"])}</span>', base='../',
@@ -960,7 +970,7 @@ Wayback Machine и дата снимка. Текст приведён в том 
                              "description": s['note'],
                              "isPartOf": {"@type": "WebSite", "name": SITE_NAME, "url": SITE + "/"}}]) + f"""
 <div class="wrap">
-<div class="page-head"><h1>{ESC(s['name'])}</h1><p>{ESC(s['note'])} Всего {len(ds)} документов.</p></div>
+<div class="page-head"><h1>{ESC(s['name'])}</h1><p>{ESC(s['note'])} Всего {len(ds)} документов.{BIBLIO_LINK}</p></div>
 <div class="index">{items_html}</div>
 {FOOT}
 </div>
@@ -1109,12 +1119,69 @@ Wayback Machine и дата снимка. Текст приведён в том 
 """ + tail()
     open(os.path.join(PUB, '404.html'), 'w', encoding='utf-8').write(localize(nf, SITE + '/'))
 
+    # ---- каталог библиографии Г.П. Щедровицкого ----
+    bib_src = next((d for d in docs if d['path'] == 'gp/biblio/rus'), None)
+    bib_count = 0
+    if bib_src:
+        soup = BeautifulSoup(bib_src['html'], 'lxml')
+        entries = []
+        for li in soup.find_all('li'):
+            txt = re.sub(r'\s+', ' ', li.get_text(' ', strip=True)).strip()
+            if not txt:
+                continue
+            a = li.find('a')
+            href = (a.get('href') or '').strip() if a else ''
+            if href.startswith('/r/'):
+                entries.append((txt, href[1:], 'text'))
+            elif href:
+                entries.append((txt, href, 'nope'))
+            else:
+                entries.append((txt, '', 'none'))
+        bib_count = len(entries)
+        rows = []
+        for i, (txt, href, kind) in enumerate(entries, 1):
+            if kind == 'text':
+                link = f'<a class="bib-link" href="{href}">читать →</a>'
+            elif kind == 'nope':
+                link = (f'<a class="bib-link muted" href="{ESC(href)}" target="_blank" rel="noopener" '
+                        f'data-wb="1">карточка в архиве ↗</a>')
+            else:
+                link = '<span class="bib-link muted">текст не сохранился</span>'
+            rows.append(f'<li><span class="bib-num">{i}</span><span class="bib-txt">{ESC(txt)}</span>{link}</li>')
+        have = sum(1 for e in entries if e[2] == 'text')
+        bib_html = head('Библиография Г.П. Щедровицкого — 201 публикация',
+                        '<a href="/">Фонд Г.П. Щедровицкого</a> · <a href="/s/biblio.html">Публикации</a> · <span>Библиография</span>',
+                        desc=f'Полный список публикаций Г.П. Щедровицкого из архива fondgp.ru: {bib_count} названий, {have} с полным текстом.',
+                        path='/biblio-gp.html', page_type='article',
+                        jsonld=[{"@context": "https://schema.org", "@type": "ItemList",
+                                 "name": "Библиография Г.П. Щедровицкого",
+                                 "numberOfItems": bib_count, "url": SITE + '/biblio-gp.html'}]) + f"""
+<div class="wrap read">
+<div class="page-head">
+<div class="chips"><span class="chip k">библиография</span><span class="chip">Публикации Г.П. Щедровицкого</span></div>
+<h1 style="font-family:var(--serif);font-size:30px;line-height:1.2;margin-bottom:10px">Библиография Г.П. Щедровицкого</h1>
+<p>{bib_count} публикаций из раздела «Публикации Г.П. Щедровицкого» на fondgp.ru.
+Из них <b>{have}</b> с полным текстом — они открываются в этой читалке. Остальные в архиве
+существовали только как библиографические карточки: сам текст на сайте фонда не публиковался
+либо не попал в снимки Wayback. Ссылка ведёт на карточку в архив.</p>
+</div>
+<ol class="bib">
+{''.join(rows)}
+</ol>
+{FOOT}
+</div>
+""" + tail()
+        open(os.path.join(PUB, 'biblio-gp.html'), 'w', encoding='utf-8').write(localize(bib_html, './'))
+        print('bibliography page:', bib_count, 'entries,', have, 'with text')
+
     # ---- sitemap + robots + social card ----
     def iso(doc):
         ts = re.search(r'/web/(\d{14})/', doc.get('wayback') or '')
         return f"{ts.group(1)[:4]}-{ts.group(1)[4:6]}-{ts.group(1)[6:8]}" if ts else ''
 
     urls = [(SITE + '/', ''), (SITE + '/about.html', '')]
+    if os.path.exists(os.path.join(PUB, 'biblio-gp.html')):
+        urls.append((SITE + '/biblio-gp.html', ''))
     for sec_key in [x['key'] for x in SECTIONS]:
         if any(d['section'] == sec_key for d in docs):
             urls.append((SITE + f'/s/{sec_key}.html', ''))
