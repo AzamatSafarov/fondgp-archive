@@ -43,6 +43,9 @@ def page_meta(soup, fname):
 
 def sanitize(story, base_url, path_to_slug, img_map):
     """Clean the story HTML: strip junk, absolutize links, map images, rewrite internal links."""
+    # какие якоря реально используются в тексте — только их id сохраняем
+    targets = {a.get('href')[1:] for a in story.find_all('a')
+               if (a.get('href') or '').startswith('#') and len(a.get('href')) > 1}
     for bad in story.find_all(['script', 'style', 'iframe', 'noscript', 'form', 'input', 'button', 'object', 'embed']):
         bad.decompose()
     dropped_imgs = 0
@@ -88,6 +91,12 @@ def sanitize(story, base_url, path_to_slug, img_map):
                 for k in ('colspan', 'rowspan'):
                     if el.get(k):
                         attrs[k] = el.get(k)
+        _id = (el.get('id') or '').strip()
+        if _id and (_id in targets or _id.startswith('_Toc') or _id.startswith('_ftn')):
+            attrs['id'] = _id
+        _nm = (el.get('name') or '').strip()
+        if el.name == 'a' and _nm and (_nm in targets or _nm.startswith('_Toc') or _nm.startswith('_ftn')):
+            attrs['name'] = _nm
         el.attrs = attrs
     # drop empty paragraphs
     for p in story.find_all(['p', 'div', 'span']):
