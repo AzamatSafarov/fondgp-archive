@@ -611,7 +611,7 @@ JS = r"""
 NOSCRIPT = ''.join(f'<a class="doc" href="/s/{s["key"]}.html">{s["name"]}</a>' for s in SECTIONS)
 
 
-SITE = 'https://azamatsafarov.github.io/fondgp-archive'
+SITE = 'https://fondgp-archive.vercel.app'
 # Коды подтверждения владения для поисковых консолей (вставляются в <head> каждой страницы)
 VERIFY_TAGS = [
     '<meta name="google-site-verification" content="FP458uV-foEaA6diwWaH0WV5c_RrpsQ8xfiNvcbLp6I" />',
